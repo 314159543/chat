@@ -6,7 +6,7 @@ const archiver = require('archiver');
 const DATA_FILE = path.join(__dirname, 'chat.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const TOKEN_TTL = 30 * 24 * 3600 * 1000;
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 const RENAME_GAP = 7 * 24 * 3600 * 1000;
 const BAN_MS = 365 * 24 * 3600 * 1000;
 function hashPwd(pwd, salt) {
