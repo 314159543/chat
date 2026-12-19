@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登录 · 私信</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.ban-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:999}
+.ban-mask.show{display:flex}
+.ban-box{background:#fff;border-radius:14px;width:480px;max-width:92vw;padding:32px 26px;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.15)}
+.ban-box h1{font-size:22px;color:#f56c6c;margin:0 0 16px}
+.ban-box .ban-reason{font-size:14px;color:#555;margin-bottom:8px;line-height:1.6;word-break:break-all}
+.ban-box .ban-left{font-size:13px;color:#9aa0a6;margin-bottom:18px}
+.ban-box textarea{width:100%;height:130px;border:1px solid #e3e6ea;border-radius:8px;padding:10px;font-size:13px;resize:none;outline:none;box-sizing:border-box;line-height:1.6}
+.ban-box button{border:none;background:#389e5c;color:#fff;font-size:14px;padding:9px 28px;border-radius:8px;cursor:pointer;margin-top:14px}
+.ban-box button:disabled{background:#d0d0d0;cursor:not-allowed}
+.ban-box .ban-status{font-size:13px;color:#9aa0a6;margin-top:16px}
+</style>
+</head>
+<body class="auth-body">
+<div class="auth-card">
+  <h2 id="ttl">登录</h2>
+  <input id="u" placeholder="用户名" autocomplete="username">
+  <input id="p" type="password" placeholder="密码" autocomplete="current-password">
+  <button id="go">登录</button>
+  <p class="switch">没有账号？<a href="#" id="toggle">去注册</a></p>
+  <p class="err" id="err"></p>
+</div>
+
+<!-- 封禁检讨弹窗 -->
+<div class="ban-mask" id="banMask">
+  <div class="ban-box" id="banBox"></div>
+</div>
+
+<script>
+let mode = "login";
+const ttl = document.getElementById("ttl"), go = document.getElementById("go"),
+      toggle = document.getElementById("toggle"), err = document.getElementById("err");
+toggle.onclick = e => {
+  e.preventDefault();
+  mode = mode === "login" ? "reg" : "login";
+  ttl.textContent = mode === "login" ? "登录" : "注册";
+  go.textContent = mode === "login" ? "登录" : "注册";
+  toggle.textContent = mode === "login" ? "去注册" : "去登录";
+  err.textContent = "";
+};
+go.onclick = async () => {
+  err.textContent = "";
+  const username = document.getElementById("u").value.trim();
+  const password = document.getElementById("p").value;
+  const url = mode === "login" ? "/api/login" : "/api/register";
+  const r = await fetch(url, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password })
+  }).then(r => r.json()).catch(() => ({ ok: false, msg: "网络错误" }));
+  if (!r.ok) {
+    // ===== 被封禁：弹检讨框 =====
+    if (r.banned) {
+      showBanPage(username, r);
+      return;
+    }
+    err.textContent = r.msg || "失败";
+    return;
+  }
+  if (mode === "reg") {
+    mode = "login"; ttl.textContent = "登录"; go.textContent = "登录";
+    toggle.textContent = "去注册"; err.textContent = "注册成功，请登录";
+    return;
+  }
+  location.href = "/index.html";
+};
+
+/* ===== 封禁检讨弹窗（无关闭按钮）===== */
+function showBanPage(username, data) {
+  const box = document.getElementById("banBox");
+  box.innerHTML = '<h1>🚫 你已被封禁</h1>'
+    + '<div class="ban-reason">原因：' + esc(data.reason || "无") + '</div>'
+    + '<div class="ban-left">' + esc(data.msg || "账号已被封禁") + '</div>'
+    + '<textarea id="banAppealText" placeholder="写检讨（至少50字）…"></textarea>'
+    + '<button id="banAppealSubmit">提交检讨</button>'
+    + '<div class="ban-status" id="banStatus"></div>';
+  document.getElementById("banMask").classList.add("show");
+  // 点遮罩不关闭
+  document.getElementById("banMask").onclick = null;
+
+  const btn = document.getElementById("banAppealSubmit");
+  btn.onclick = async function(){
+    const text = document.getElementById("banAppealText").value.trim();
+    if (text.length < 50) { alert("检讨至少50字"); return; }
+    if (text.length > 5000) { alert("检讨最长5000字"); return; }
+    btn.disabled = true;
+    const rr = await fetch("/api/appeal", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user: username, text: text })
+    }).then(x => x.json()).catch(() => ({ ok: false, msg: "网络错误" }));
+    if (rr.ok) {
+      document.getElementById("banStatus").textContent = "✅ 检讨已提交，等待管理员审阅。";
+      document.getElementById("banStatus").style.color = "#389e5c";
+      btn.style.display = "none";
+      const ta = document.getElementById("banAppealText");
+      if (ta) ta.style.display = "none";
+    } else {
+      btn.disabled = false;
+      alert(rr.msg || "提交失败");
+    }
+  };
+}
+
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+</script>
+</body>
+</html>

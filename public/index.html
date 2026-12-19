@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>私信</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github-dark.min.css">
+<style>
+.recall-btn{font-size:11px;color:#9aa0a6;cursor:pointer;margin-right:6px;opacity:0;transition:opacity .15s;float:right;user-select:none}
+.msg-row:hover .recall-btn{opacity:1}
+.recall-btn:hover{color:#f56c6c}
+.quote-btn{font-size:11px;color:#9aa0a6;cursor:pointer;margin-right:6px;opacity:0;transition:opacity .15s;float:right;user-select:none}
+.msg-row:hover .quote-btn{opacity:1}
+.quote-btn:hover{color:#389e5c}
+.quote-block{border-left:3px solid #cfd6dd;background:#f4f6f8;padding:4px 8px;border-radius:4px;font-size:12px;color:#7a828a;margin-bottom:4px;line-height:1.4;word-break:break-all}
+.quote-block .qname{color:#389e5c;font-weight:600;margin-right:4px}
+.quote-bar{display:none;align-items:center;gap:8px;padding:6px 10px;margin-bottom:6px;background:#f4f6f8;border-radius:6px;font-size:12px;color:#7a828a}
+.quote-bar.show{display:flex}
+.quote-bar .qb-text{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quote-bar .qb-close{cursor:pointer;color:#9aa0a6;font-size:14px;flex-shrink:0}
+.quote-bar .qb-close:hover{color:#f56c6c}
+.sys-tip{text-align:center;font-size:12px;color:#b0b3b8;margin:8px 0}
+.join-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:99}
+.join-mask.show{display:flex}
+.join-box{background:#fff;border-radius:12px;width:320px;max-height:70vh;display:flex;flex-direction:column;overflow:hidden}
+.join-head{padding:14px;font-size:15px;font-weight:600;border-bottom:1px solid #f0f0f0;display:flex;align-items:center}
+.join-close{margin-left:auto;cursor:pointer;color:#9aa0a6;font-weight:400}
+.join-list{overflow-y:auto;padding:6px 0}
+.join-item{display:flex;align-items:center;padding:10px 14px;gap:10px}
+.join-item .jname{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.join-item .jcount{font-size:12px;color:#9aa0a6}
+.jbtn{border:none;background:#389e5c;color:#fff;font-size:12px;padding:5px 12px;border-radius:6px;cursor:pointer}
+.jbtn.done{background:#e8e8e8;color:#9aa0a6;cursor:default}
+.sec-head{padding:8px 14px 4px;font-size:12px;color:#9aa0a6;font-weight:600;letter-spacing:.5px}
+.conv.dm .avatar{background:#9270ca}
+.msg-head{display:flex;align-items:center;gap:8px;margin-bottom:3px;font-size:12px}
+.msg-row.me .msg-head{justify-content:flex-end}
+.msg-name{color:#6b7280;font-weight:600}
+.msg-time{color:#b0b3b8;font-size:11px}
+.invite-btn{margin-left:12px;color:#389e5c;font-size:13px;cursor:pointer;font-weight:400}
+.ben-card{background:#fff;border:1px solid #eef0f2;border-radius:10px;margin:8px 12px;padding:12px}
+.ben-card .bc-head{display:flex;align-items:center;gap:8px;font-size:12px}
+.ben-card .bc-name{color:#6b7280;font-weight:600}
+.ben-card .bc-time{color:#b0b3b8}
+.ben-card .bc-actions{margin-left:auto;display:flex;gap:10px}
+.ben-card .bc-actions span{font-size:11px;color:#9aa0a6;cursor:pointer}
+.ben-card .bc-actions span:hover{color:#389e5c}
+.ben-card .bc-del:hover{color:#f56c6c !important}
+.ben-card .bc-text{font-size:14px;color:#333;margin-top:8px;white-space:pre-wrap;word-break:break-all;line-height:1.6}
+.ben-comments{margin-top:10px;border-top:1px dashed #eee;padding-top:8px;display:none}
+.ben-comments.show{display:block}
+.ben-cmt{font-size:13px;color:#444;margin-bottom:6px;line-height:1.5;word-break:break-all}
+.ben-cmt .bcn{color:#389e5c;font-weight:600;margin-right:4px}
+.ben-cmt .bct{color:#c0c4cc;font-size:11px;margin-left:6px}
+.ben-cmt-input{display:flex;gap:6px;margin-top:6px}
+.ben-cmt-input input{flex:1;border:1px solid #e3e6ea;border-radius:6px;padding:6px 8px;font-size:12px;outline:none}
+.ben-cmt-input button{border:none;background:#389e5c;color:#fff;font-size:12px;padding:0 12px;border-radius:6px;cursor:pointer}
+.toast-wrap{position:fixed;top:20px;right:20px;z-index:200;display:flex;flex-direction:column;gap:10px}
+.toast{background:#fff;border-left:4px solid #389e5c;box-shadow:0 4px 16px rgba(0,0,0,.15);border-radius:8px;padding:12px 16px;min-width:220px;max-width:320px;font-size:13px;color:#333;animation:tin .25s}
+@keyframes tin{from{transform:translateX(40px);opacity:0}to{transform:translateX(0);opacity:1}}
+.toast .tt-title{font-weight:600;color:#389e5c;margin-bottom:4px;font-size:12px}
+.toast .tt-text{color:#666;line-height:1.5;word-break:break-all}
+.badge-num{display:inline-block;background:#f56c6c;color:#fff;font-size:10px;border-radius:9px;padding:0 5px;margin-left:4px;line-height:16px;height:16px;min-width:16px;text-align:center}
+.notice-item{padding:10px 14px;border-bottom:1px solid #f5f5f5;font-size:13px}
+.notice-item.unread{background:#f4faf6}
+.notice-item .nt-top{display:flex;font-size:12px;color:#b0b3b8;margin-bottom:3px}
+.notice-item .nt-from{color:#389e5c;font-weight:600;margin-right:6px}
+.notice-item .nt-text{color:#444;line-height:1.5;word-break:break-all}
+.notice-tools{padding:8px 14px;display:flex;gap:14px;font-size:12px;border-bottom:1px solid #f0f0f0}
+.notice-tools span{color:#389e5c;cursor:pointer}
+.post-mask{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:center;justify-content:center;z-index:99}
+.post-mask.show{display:flex}
+.post-box{background:#fff;border-radius:12px;width:560px;max-width:92vw;max-height:82vh;display:flex;flex-direction:column;overflow:hidden}
+.post-head{padding:14px 16px;font-size:15px;font-weight:600;border-bottom:1px solid #f0f0f0;display:flex;align-items:center}
+.post-close{margin-left:auto;cursor:pointer;color:#9aa0a6;font-weight:400}
+.post-body{overflow-y:auto;padding:0}
+.post-toolbar{padding:10px 16px;border-bottom:1px solid #f0f0f0;display:flex;align-items:center;gap:10px}
+.post-toolbar .pt-title{font-size:14px;font-weight:600;color:#333;flex:1}
+.post-toolbar button{border:none;background:#389e5c;color:#fff;font-size:12px;padding:6px 14px;border-radius:6px;cursor:pointer}
+.post-list-item{padding:12px 16px;border-bottom:1px solid #f5f5f5;cursor:pointer;transition:background .12s}
+.post-list-item:hover{background:#fafbfc}
+.post-list-item .pl-title{font-size:14px;color:#1f2329;font-weight:600;margin-bottom:6px;word-break:break-all}
+.post-list-item .pl-meta{font-size:12px;color:#9aa0a6;display:flex;gap:12px}
+.post-list-item .pl-meta b{color:#389e5c;font-weight:600}
+.post-detail{padding:16px}
+.pd-title{font-size:17px;font-weight:600;color:#1f2329;margin-bottom:8px;word-break:break-all}
+.pd-meta{font-size:12px;color:#9aa0a6;margin-bottom:12px;display:flex;gap:12px;align-items:center}
+.pd-text{font-size:14px;color:#333;line-height:1.7;white-space:pre-wrap;word-break:break-all;margin-bottom:16px}
+.pd-del{color:#f56c6c;cursor:pointer;font-size:12px;margin-left:auto}
+.pd-replies{border-top:1px solid #f0f0f0;padding-top:12px}
+.pd-reply{padding:10px 0;border-bottom:1px dashed #f0f0f0;font-size:13px}
+.pd-reply:last-child{border-bottom:none}
+.pd-reply .pr-head{font-size:12px;color:#9aa0a6;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.pd-reply .pr-user{color:#389e5c;font-weight:600}
+.pd-reply .pr-to{color:#9270ca;font-weight:600}
+.pd-reply .pr-text{color:#444;line-height:1.6;white-space:pre-wrap;word-break:break-all;margin-bottom:4px}
+.pd-reply .pr-actions{display:flex;gap:10px}
+.pd-reply .pr-actions span{font-size:11px;color:#9aa0a6;cursor:pointer}
+.pd-reply .pr-actions span:hover{color:#389e5c}
+.pd-reply-bar{padding:4px 0;font-size:12px;color:#9270ca;display:none}
+.pd-reply-bar.show{display:block}
+.pd-reply-bar .prb-close{color:#9aa0a6;cursor:pointer;margin-left:8px}
+.pd-input{padding:12px 16px;border-top:1px solid #f0f0f0}
+.pd-input textarea{width:100%;height:60px;border:1px solid #e3e6ea;border-radius:6px;padding:8px;font-size:13px;resize:none;outline:none;box-sizing:border-box}
+.pd-input .pdi-row{display:flex;justify-content:flex-end;margin-top:8px}
+.pd-input button{border:none;background:#389e5c;color:#fff;font-size:13px;padding:7px 18px;border-radius:6px;cursor:pointer}
+.new-post-body{padding:16px}
+.new-post-body input{width:100%;border:1px solid #e3e6ea;border-radius:6px;padding:9px 10px;font-size:14px;outline:none;box-sizing:border-box;margin-bottom:10px}
+.new-post-body textarea{width:100%;height:180px;border:1px solid #e3e6ea;border-radius:6px;padding:9px 10px;font-size:13px;resize:none;outline:none;box-sizing:border-box;line-height:1.6}
+.new-post-actions{padding:0 16px 16px;text-align:right}
+.new-post-actions button{border:none;background:#389e5c;color:#fff;font-size:13px;padding:8px 20px;border-radius:6px;cursor:pointer}
+/* ===== 群公告 ===== */
+.ann-bar{margin:8px 12px 0;padding:8px 12px;background:#fff7e6;border:1px solid #ffe1a8;border-radius:8px;font-size:13px;color:#8a6d3b;display:none;align-items:flex-start;gap:8px;position:relative}
+.ann-bar.show{display:flex}
+.ann-bar .ann-icon{flex-shrink:0;font-weight:600;line-height:1.4}
+.ann-bar .ann-body{flex:1;word-break:break-all;overflow:hidden;min-height:18px}
+.ann-bar .ann-text{white-space:pre-wrap;line-height:1.4}
+.ann-bar .ann-meta{font-size:11px;color:#b89b6e;margin-top:3px}
+.ann-bar .ann-edit{flex-shrink:0;color:#e6a23c;cursor:pointer;font-size:12px}
+.ann-bar .ann-edit:hover{text-decoration:underline}
+.ann-bar .ann-toggle{flex-shrink:0;color:#b89b6e;cursor:pointer;font-size:12px;margin-left:4px}
+.ann-bar .ann-toggle:hover{color:#e6a23c}
+.ann-bar.collapsed{padding:6px 12px;align-items:center}
+.ann-bar.collapsed .ann-body{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.ann-bar.collapsed .ann-text{display:inline;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ann-bar.collapsed .ann-meta{display:inline;margin:0;white-space:nowrap}
+.ann-resizer{position:absolute;left:0;right:0;bottom:0;height:8px;cursor:ns-resize;background:transparent;z-index:5}
+.ann-resizer:hover{background:rgba(230,162,60,.18)}
+.ann-bar.collapsed .ann-resizer{display:none}
+.ann-mask{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:center;justify-content:center;z-index:99}
+.ann-mask.show{display:flex}
+.ann-box{background:#fff;border-radius:12px;width:440px;max-width:92vw;display:flex;flex-direction:column;overflow:hidden}
+.ann-head{padding:14px 16px;font-size:15px;font-weight:600;border-bottom:1px solid #f0f0f0;display:flex;align-items:center}
+.ann-head .ann-close{margin-left:auto;cursor:pointer;color:#9aa0a6;font-weight:400}
+.ann-body{padding:14px 16px}
+.ann-body textarea{width:100%;height:130px;border:1px solid #e3e6ea;border-radius:6px;padding:8px;font-size:13px;resize:none;outline:none;box-sizing:border-box;line-height:1.6}
+.ann-foot{padding:0 16px 14px;text-align:right}
+.ann-foot button{border:none;background:#389e5c;color:#fff;font-size:13px;padding:7px 18px;border-radius:6px;cursor:pointer}
+.mtag{font-size:11px;padding:1px 6px;border-radius:4px;background:#eaf5ee;color:#389e5c;flex-shrink:0}
+.mtag.owner{background:#fdf0e3;color:#e6a23c}
+.mrow-btns{display:flex;gap:6px;flex-shrink:0}
+.mrow-btns .mbtn{border:none;font-size:12px;padding:4px 10px;border-radius:6px;cursor:pointer;background:#389e5c;color:#fff}
+.mrow-btns .mbtn.cancel{background:#f0f0f0;color:#666}
+.mrow-btns .mbtn.kick{background:#f56c6c;color:#fff}
+/* ===== 角色名字颜色 ===== */
+.name-owner{
+  background:linear-gradient(90deg,#ff5f6d,#ffc371,#47e891,#4facfe,#a855f7,#ff5f6d);
+  background-size:300% 100%;
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;color:transparent;
+  font-weight:700;
+  animation:rainbowflow 4s linear infinite;
+}
+@keyframes rainbowflow{0%{background-position:0% 50%}100%{background-position:300% 50%}}
+.name-admin{color:#a855f7 !important;font-weight:700}
+/* ===== 被封禁用户名字变灰 ===== */
+.name-banned{color:#b0b3b8 !important;font-weight:400 !important;-webkit-text-fill-color:#b0b3b8 !important;background:none !important;animation:none !important}
+/* 侧边栏底部工具 */
+.side-tools{display:flex;gap:10px;padding:10px 14px;border-top:1px solid #f0f0f0;font-size:13px}
+.side-tools span{color:#389e5c;cursor:pointer}
+.side-tools span:hover{text-decoration:underline}
+/* ===== 封禁相关样式 ===== */
+.ban-mask{position:fixed;inset:0;background:#f5f6f8;display:none;align-items:center;justify-content:center;z-index:999}
+.ban-mask.show{display:flex}
+.ban-box{background:#fff;border-radius:14px;width:480px;max-width:92vw;padding:36px 28px;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.12)}
+.ban-box h1{font-size:22px;color:#f56c6c;margin:0 0 16px}
+.ban-box .ban-reason{font-size:14px;color:#555;margin-bottom:8px;line-height:1.6;word-break:break-all}
+.ban-box .ban-left{font-size:13px;color:#9aa0a6;margin-bottom:20px}
+.ban-box textarea{width:100%;height:130px;border:1px solid #e3e6ea;border-radius:8px;padding:10px;font-size:13px;resize:none;outline:none;box-sizing:border-box;line-height:1.6}
+.ban-box button{border:none;background:#389e5c;color:#fff;font-size:14px;padding:9px 28px;border-radius:8px;cursor:pointer;margin-top:14px}
+.ban-box button:disabled{background:#d0d0d0;cursor:not-allowed}
+.ban-appeal-status{font-size:13px;color:#9aa0a6;margin-top:16px}
+.ban-list-item{display:flex;align-items:center;padding:10px 14px;gap:8px;flex-wrap:wrap;border-bottom:1px solid #f5f5f5}
+.ban-list-item .bl-name{flex:1;font-size:14px;min-width:80px}
+.ban-list-item .bl-meta{width:100%;font-size:12px;color:#9aa0a6}
+.ban-appeal-box{margin-top:8px;font-size:12px;color:#666}
+.ban-appeal-box textarea{width:100%;height:60px;border:1px solid #e3e6ea;border-radius:6px;padding:6px;font-size:12px;resize:none;outline:none;box-sizing:border-box;margin-top:6px}
+/* ===== 个人主页弹窗 ===== */
+.prof-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:1000}
+.prof-mask.show{display:flex}
+.prof-box{background:#fff;border-radius:14px;width:340px;max-width:92vw;padding:26px 24px;box-shadow:0 8px 32px rgba(0,0,0,.15);position:relative}
+.prof-close{position:absolute;right:14px;top:12px;font-size:18px;color:#9aa0a6;cursor:pointer;line-height:1}
+.prof-close:hover{color:#f56c6c}
+.prof-avatar{width:64px;height:64px;border-radius:50%;color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px}
+.prof-name{font-size:18px;font-weight:600;text-align:center;color:#222;word-break:break-all}
+.prof-badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:10px;margin-left:6px;vertical-align:middle;font-weight:400}
+.prof-badge.owner{background:#fdf0e3;color:#e6a23c}
+.prof-badge.admin{background:#f3e8ff;color:#a855f7}
+.prof-badge.ban{background:#fde2e2;color:#f56c6c}
+.prof-uid{text-align:center;color:#9aa0a6;font-size:12px;margin-top:4px}
+.prof-stats{display:flex;justify-content:space-around;margin:18px 0;border-top:1px solid #f0f0f0;border-bottom:1px solid #f0f0f0;padding:14px 0}
+.prof-stat{text-align:center;flex:1}
+.prof-stat b{display:block;font-size:18px;color:#222;font-weight:600}
+.prof-stat span{font-size:12px;color:#9aa0a6}
+.prof-baninfo{background:#fde2e2;color:#c0392b;font-size:13px;padding:10px 12px;border-radius:8px;margin-top:12px;line-height:1.6;word-break:break-all}
+.prof-actions{margin-top:14px;text-align:center}
+.prof-actions button{border:none;background:#389e5c;color:#fff;font-size:13px;padding:7px 20px;border-radius:8px;cursor:pointer}
+/* ===== Markdown 渲染样式 ===== */
+.bubble p,.bc-text p,.pd-text p,.pr-text p,.ben-cmt p{margin:0 0 6px}
+.bubble p:last-child,.bc-text p:last-child,.pd-text p:last-child,.pr-text p:last-child,.ben-cmt p:last-child{margin-bottom:0}
+.bubble ul,.bubble ol,.bc-text ul,.bc-text ol,.pd-text ul,.pd-text ol,.pr-text ul,.pr-text ol{margin:4px 0;padding-left:20px}
+.bubble code,.bc-text code,.pd-text code,.pr-text code,.ben-cmt code{background:#f2f3f5;padding:1px 4px;border-radius:3px;font-size:.92em}
+.bubble pre,.bc-text pre,.pd-text pre,.pr-text pre{background:#f6f8fa;padding:8px 10px;border-radius:6px;overflow-x:auto;margin:6px 0;white-space:pre}
+.bubble pre code,.bc-text pre code,.pd-text pre code,.pr-text pre code{background:none;padding:0}
+.bubble blockquote,.pd-text blockquote{border-left:3px solid #dfe2e5;margin:4px 0;padding-left:8px;color:#888}
+.bubble a,.bc-text a,.pd-text a{color:#389e5c}
+.bubble img,.pd-text img{max-width:100%;border-radius:4px}
+.bubble table,.pd-text table{border-collapse:collapse;margin:6px 0;font-size:13px}
+.bubble table td,.bubble table th,.pd-text table td,.pd-text table th{border:1px solid #dfe2e5;padding:3px 8px}
+/* ===== 在线绿点 ===== */
+[data-user]{position:relative}
+[data-user].online::after{
+  content:'';position:absolute;right:-9px;top:50%;
+  width:7px;height:7px;transform:translateY(-50%);
+  background:#22c55e;border-radius:50%;
+  box-shadow:0 0 0 2px #fff;pointer-events:none;
+}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/common.min.js"></script>
+<script>
+window.MathJax = {
+  tex: { inlineMath: [['$','$'], ['\\(','\\)']], displayMath: [['$$','$$'], ['\\[','\\]']] },
+  svg: { fontCache: 'global' }
+};
+</script>
+<script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+<div class="toast-wrap" id="toastWrap"></div>
+<div class="ban-mask" id="banMask"><div class="ban-box" id="banBox"></div></div>
+<div class="prof-mask" id="profMask"><div class="prof-box" id="profBox"></div></div>
+<div class="join-mask" id="joinMask">
+  <div class="join-box"><div class="join-head">加入群聊<span class="join-close" id="joinClose">✕</span></div><div class="join-list" id="joinList"></div></div>
+</div>
+<div class="join-mask" id="memberMask">
+  <div class="join-box">
+    <div class="join-head">群成员<span class="invite-btn" id="inviteBtn">+ 邀请</span><span class="join-close" id="memberClose">✕</span></div>
+    <div class="join-list" id="memberList"></div>
+  </div>
+</div>
+<div class="join-mask" id="dmMask">
+  <div class="join-box">
+    <div class="join-head">发起私聊<span class="join-close" id="dmClose">✕</span></div>
+    <div class="join-list"><div class="join-item"><input id="dmInput" placeholder="输入对方账号" style="flex:1;border:1px solid #e3e6ea;border-radius:6px;padding:8px 10px;font-size:13px;outline:none"></div></div>
+    <div style="padding:0 14px 14px"><button class="jbtn" id="dmGo" style="width:100%;padding:9px 0">开始私聊</button></div>
+  </div>
+</div>
+<div class="join-mask" id="benMask">
+  <div class="join-box" style="width:480px;max-height:82vh">
+    <div class="join-head">犇犇<span class="join-close" id="benClose">✕</span></div>
+    <div class="join-list" id="benList" style="flex:1;padding:0"></div>
+    <div style="padding:10px 14px;border-top:1px solid #f0f0f0">
+      <div class="quote-bar" id="benQuoteBar"><span class="qb-label" style="color:#389e5c;font-weight:600;flex-shrink:0">引用</span><span class="qb-text" id="benQuoteText"></span><span class="qb-close" id="benQuoteClose">✕</span></div>
+      <textarea id="benInput" placeholder="发一条犇犇…" style="width:100%;height:60px;border:1px solid #e3e6ea;border-radius:6px;padding:8px;font-size:13px;resize:none;outline:none;box-sizing:border-box"></textarea>
+      <div style="text-align:right;margin-top:8px"><button class="jbtn" id="benSend">发布</button></div>
+    </div>
+  </div>
+</div>
+<div class="join-mask" id="noticeMask">
+  <div class="join-box" style="width:400px">
+    <div class="join-head">通知<span class="join-close" id="noticeClose">✕</span></div>
+    <div class="notice-tools"><span id="noticeReadAll">全部已读</span><span id="noticeClear">清空</span></div>
+    <div class="join-list" id="noticeList" style="padding:0"></div>
+  </div>
+</div>
+<div class="ann-mask" id="annMask">
+  <div class="ann-box">
+    <div class="ann-head">编辑群公告<span class="ann-close" id="annClose">✕</span></div>
+    <div class="ann-body"><textarea id="annInput" placeholder="输入群公告（留空保存可清除公告）"></textarea></div>
+    <div class="ann-foot"><button id="annSave">保存</button></div>
+  </div>
+</div>
+<div class="post-mask" id="forumMask">
+  <div class="post-box"><div class="post-head" id="forumHead">讨论区<span class="post-close" id="forumClose">✕</span></div><div class="post-body" id="forumBody"></div></div>
+</div>
+<div class="join-mask" id="renameMask">
+  <div class="join-box">
+    <div class="join-head">修改昵称<span class="join-close" id="renameClose">✕</span></div>
+    <div class="join-list">
+      <div class="join-item"><input id="renameInput" placeholder="输入新昵称（最长16字）" maxlength="16" style="flex:1;border:1px solid #e3e6ea;border-radius:6px;padding:8px 10px;font-size:13px;outline:none"></div>
+      <div style="padding:0 14px;font-size:12px;color:#9aa0a6" id="renameHint">每 7 天可修改一次</div>
+    </div>
+    <div style="padding:12px 14px"><button class="jbtn" id="renameGo" style="width:100%;padding:9px 0">保存</button></div>
+  </div>
+</div>
+<div class="join-mask" id="sadmMask">
+  <div class="join-box" style="width:400px"><div class="join-head">全站成员管理<span class="join-close" id="sadmClose">✕</span></div><div class="join-list" id="sadmList" style="padding:6px 0"></div></div>
+</div>
+<div class="join-mask" id="banListMask">
+  <div class="join-box" style="width:460px;max-height:82vh"><div class="join-head">封禁管理<span class="join-close" id="banListClose">✕</span></div><div class="join-list" id="banList" style="flex:1;padding:0"></div></div>
+</div>
+<div class="app">
+  <div class="sidebar">
+    <div class="side-top">
+      <span class="title">消息</span>
+      <span style="margin-left:auto;display:flex;gap:8px;align-items:center">
+        <span id="joinBtn" style="color:#389e5c;font-size:13px;cursor:pointer">+ 加群</span>
+        <span id="dmBtn" style="color:#389e5c;font-size:13px;cursor:pointer">+ 私聊</span>
+        <span id="newBtn" style="color:#389e5c;font-size:13px;cursor:pointer">+ 建群</span>
+        <span id="benBtn" style="color:#e6a23c;font-size:13px;cursor:pointer">犇犇</span>
+        <span id="forumBtn" style="color:#409eff;font-size:13px;cursor:pointer">讨论区</span>
+        <span id="noticeBtn" style="color:#389e5c;font-size:13px;cursor:pointer;position:relative">🔔<span id="noticeBadge" style="display:none" class="badge-num">0</span></span>
+      </span>
+    </div>
+    <div class="search"><input id="search" placeholder="搜索会话"></div>
+    <div class="conv-list" id="convList"></div>
+    <div class="side-tools">
+      <span id="renameBtn">改昵称</span>
+      <span id="downloadBtn">下载源码</span>
+      <span id="sadmBtn" style="display:none;color:#a855f7">成员管理</span>
+      <span id="banListBtn" style="display:none;color:#f56c6c">封禁管理</span>
+    </div>
+    <div id="logout" style="padding:12px 14px;font-size:13px;color:#9aa0a6;cursor:pointer;border-top:1px solid #f0f0f0">退出登录</div>
+  </div>
+  <div class="chat">
+    <div class="chat-header">
+      <div class="avatar" id="headAvatar" style="width:34px;height:34px;font-size:14px;background:#389e5c"></div>
+      <span class="name" id="chatName">大厅</span>
+      <span class="status" id="chatStatus"></span>
+      <span id="groupOps" style="margin-left:auto;display:none">
+        <button id="memberBtn">成员</button>
+        <button id="quitBtn" style="display:none">退出群聊</button>
+        <button id="disBtn"  style="display:none">解散群聊</button>
+      </span>
+    </div>
+    <div class="ann-bar" id="annBar">
+      <span class="ann-icon">📢</span>
+      <div class="ann-body" id="annBody"><div class="ann-text" id="annText"></div><div class="ann-meta" id="annMeta"></div></div>
+      <span class="ann-toggle" id="annToggle">收起</span>
+      <span class="ann-edit" id="annEdit">编辑</span>
+      <div class="ann-resizer" id="annResizer"></div>
+    </div>
+    <div class="msg-area" id="msgArea"><div class="empty">选择左侧会话开始聊天</div></div>
+    <div class="input-area">
+      <div class="quote-bar" id="quoteBar"><span class="qb-label" style="color:#389e5c;font-weight:600;flex-shrink:0">引用</span><span class="qb-text" id="quoteText"></span><span class="qb-close" id="quoteClose">✕</span></div>
+      <div class="input-line"><textarea id="msgInput" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea><button class="send-btn" id="sendBtn">发送</button></div>
+    </div>
+  </div>
+</div>
+<script>
+let me = "", myNick = "", isOwner = false, isAdmin = false, gid = "lobby", gname = "大厅";
+let groupsCache = [], dmsCache = [], lastMsg = {}, lastDmMsg = {}, unread = {};
+let siteRoleMap = {};
+let pendingQuote = null, pendingBenQuote = null;
+let lastRenderCount = -1, lastRenderLastId = null;
+let lastNoticeId = null, currentPostId = null, replyToUser = null;
+let curOwner = null, curAdmins = [];
+let annCollapsed = {}, annHeightMap = {};
+const colors = ["#5b8ff9","#61ddaa","#f6bd16","#e8684a","#6dc8ec","#9270ca","#ff9d4d","#269a99"];
+function colorOf(s){ let h=0; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0; return colors[h%colors.length]; }
+function initial(s){ return s ? s.slice(0,1).toUpperCase() : "?"; }
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+function renderContent(text) {
+  if (text == null) return '';
+  let s = String(text);
+  s = s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const mathStore = [];
+  s = s.replace(/\$\$[\s\S]+?\$\$|\$[^$\n]+?\$/g, function(m){ mathStore.push(m); return '%%MATH' + (mathStore.length - 1) + '%%'; });
+  let html;
+  try { html = marked.parse(s, { breaks:true, gfm:true }); } catch(e) { html = esc(text); }
+  html = html.replace(/%%MATH(\d+)%%/g, function(_, i){ return mathStore[i]; });
+  return html;
+}
+function typesetMath(container){ if (window.MathJax && MathJax.typesetPromise) { MathJax.typesetPromise([container]).catch(function(){}); } }
+function highlightIn(container){ if (!window.hljs || !container) return; container.querySelectorAll('pre code').forEach(function(el){ try { hljs.highlightElement(el); } catch(e){} }); }
+function dn(u, nick){ return nick || u; }
+function nameHtml(user, nick, role, banned){
+  const r = role || siteRoleMap[user] || "";
+  const txt = esc(dn(user, nick));
+  const bc = banned ? ' name-banned' : '';
+  const du = ' data-user="' + esc(user) + '" style="cursor:pointer"';
+  if (r === "owner") return '<span class="name-owner' + bc + '"' + du + '>' + txt + '</span>';
+  if (r === "admin") return '<span class="name-admin' + bc + '"' + du + '>' + txt + '</span>';
+  if (banned) return '<span class="name-banned"' + du + '>' + txt + '</span>';
+  return '<span' + du + '>' + txt + '</span>';
+}
+function fmtTime(t){
+  const d=new Date(t), now=new Date();
+  const hm=d.getHours().toString().padStart(2,"0")+":"+d.getMinutes().toString().padStart(2,"0");
+  if(d.toDateString()===now.toDateString()) return hm;
+  return (d.getMonth()+1)+"/"+d.getDate()+" "+hm;
+}
+function toast(title, text) {
+  const wrap = document.getElementById("toastWrap");
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.innerHTML = '<div class="tt-title">' + esc(title) + '</div><div class="tt-text">' + esc(text) + '</div>';
+  wrap.appendChild(el);
+  setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 5000);
+}
+async function api(url, opts) {
+  opts = opts || {};
+  const r = await fetch(url, opts);
+  if (r.status === 401) { location.href="/login.html"; throw new Error("401"); }
+  if (r.status === 403) {
+    let data = {};
+    try { data = await r.clone().json(); } catch(e){}
+    if (data && data.banned) { showBanPage(data); throw new Error("banned"); }
+  }
+  return r.json();
+}
+async function loadSiteRoles(){ try { const r = await api("/api/site-roles"); siteRoleMap = r.roles || {}; } catch(e){} }
+function sendHeartbeat(){ fetch('/api/heartbeat', { method:'POST' }).catch(function(){}); }
+function refreshOnline(){
+  fetch('/api/online').then(function(r){ return r.json(); }).then(function(d){
+    var online = d.online || [];
+    document.querySelectorAll('[data-user]').forEach(function(el){
+      var n = el.getAttribute('data-user');
+      if (online.indexOf(n) >= 0) el.classList.add('online'); else el.classList.remove('online');
+    });
+  }).catch(function(){});
+}
+function showProfile(username) {
+  if (!username) return;
+  const mask = document.getElementById('profMask');
+  const box = document.getElementById('profBox');
+  box.innerHTML = '<div class="prof-close" id="profClose">✕</div><div style="text-align:center;color:#9aa0a6;font-size:13px;padding:20px 0">加载中…</div>';
+  mask.classList.add('show');
+  document.getElementById('profClose').onclick = function(){ mask.classList.remove('show'); };
+  fetch('/api/profile?user=' + encodeURIComponent(username)).then(function(r){ return r.json(); }).then(function(d){
+    if (!d || !d.ok) {
+      box.innerHTML = '<div class="prof-close" id="profClose">✕</div><div style="text-align:center;padding:24px 0;color:#9aa0a6">' + esc(d && d.msg || '用户不存在') + '</div>';
+      document.getElementById('profClose').onclick = function(){ mask.classList.remove('show'); }; return;
+    }
+    const dispName = d.nick || d.user;
+    const firstChar = dispName.charAt(0).toUpperCase();
+    let badges = '';
+    if (d.isOwner) badges += '<span class="prof-badge owner">站长</span>';
+    else if (d.isAdmin) badges += '<span class="prof-badge admin">全站管理员</span>';
+    if (d.banned) badges += '<span class="prof-badge ban">已封禁</span>';
+    let html = '<div class="prof-close" id="profClose">✕</div>'
+      + '<div class="prof-avatar" style="background:' + colorOf(d.user) + '">' + esc(firstChar) + '</div>'
+      + '<div class="prof-name">' + esc(dispName) + badges + '</div>'
+      + '<div class="prof-uid">@' + esc(d.user) + '</div>'
+      + '<div class="prof-stats"><div class="prof-stat"><b>' + d.benCount + '</b><span>犇犇</span></div><div class="prof-stat"><b>' + d.postCount + '</b><span>帖子</span></div></div>';
+    if (d.banned && d.banReason) html += '<div class="prof-baninfo">🚫 封禁原因：' + esc(d.banReason) + '</div>';
+    if (d.user !== me) html += '<div class="prof-actions"><button id="profDmBtn">发私信</button></div>';
+    box.innerHTML = html;
+    document.getElementById('profClose').onclick = function(){ mask.classList.remove('show'); };
+    const dmBtn = document.getElementById('profDmBtn');
+    if (dmBtn) {
+      dmBtn.onclick = async function(){
+        mask.classList.remove('show');
+        const r = await api('/api/dm', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ peer: d.user }) });
+        if (!r.ok) { alert(r.msg || '发起私聊失败'); return; }
+        await loadDMs(); switchTo(r.id, '私聊：' + (d.nick || d.user), true);
+      };
+    }
+  }).catch(function(){
+    box.innerHTML = '<div class="prof-close" id="profClose">✕</div><div style="text-align:center;padding:24px 0;color:#9aa0a6">网络错误</div>';
+    document.getElementById('profClose').onclick = function(){ mask.classList.remove('show'); };
+  });
+}
+document.getElementById('profMask').onclick = function(e){ if (e.target === this) this.classList.remove('show'); };
+document.addEventListener('click', function(e){
+  const el = e.target.closest('[data-user]');
+  if (!el) return;
+  const u = el.getAttribute('data-user');
+  if (!u) return;
+  if (el.classList.contains('quote-btn') || el.classList.contains('recall-btn')) return;
+  e.stopPropagation(); showProfile(u);
+});
+document.getElementById("downloadBtn").onclick = function(){ location.href = "/api/download-chat"; };
+document.getElementById("logout").onclick = async function(){ await fetch("/api/logout", { method:"POST" }).catch(function(){}); location.href = "/login.html"; };
+document.getElementById("search").addEventListener("input", function(e){
+  const kw = e.target.value.trim().toLowerCase();
+  document.querySelectorAll("#convList .conv").forEach(function(el){ el.style.display = el.dataset.name.toLowerCase().indexOf(kw) >= 0 ? "" : "none"; });
+});
+document.getElementById("renameBtn").onclick = function(){
+  document.getElementById("renameInput").value = myNick;
+  const now = Date.now();
+  api("/api/me").then(function(d){
+    if (d.lastRenameAt && now - d.lastRenameAt < d.renameGap) {
+      const days = Math.ceil((d.renameGap - (now - d.lastRenameAt)) / (24*3600*1000));
+      document.getElementById("renameHint").textContent = "冷却中，还剩 " + days + " 天可修改";
+    } else { document.getElementById("renameHint").textContent = "每 7 天可修改一次"; }
+  }).catch(function(){});
+  document.getElementById("renameMask").classList.add("show");
+  document.getElementById("renameInput").focus();
+};
+document.getElementById("renameClose").onclick = function(){ document.getElementById("renameMask").classList.remove("show"); };
+document.getElementById("renameMask").onclick = function(e){ if (e.target === this) this.classList.remove("show"); };
+document.getElementById("renameGo").onclick = async function(){
+  const nick = document.getElementById("renameInput").value.trim();
+  if (!nick) { alert("昵称不能为空"); return; }
+  const r = await api("/api/rename", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({nick:nick}) });
+  if (r.ok) {
+    myNick = r.nick;
+    document.getElementById("renameMask").classList.remove("show");
+    await loadSiteRoles(); loadGroups(false);
+    if (gid.indexOf("dm_") === 0) loadDMs();
+    loadMsgs();
+    toast("昵称已更新", "现在显示为：" + nick);
+  } else { alert(r.msg || "改名失败"); }
+};
+document.getElementById("sadmBtn").onclick = async function(){ await loadSadm(); document.getElementById("sadmMask").classList.add("show"); };
+document.getElementById("sadmClose").onclick = function(){ document.getElementById("sadmMask").classList.remove("show"); };
+document.getElementById("sadmMask").onclick = function(e){ if (e.target === this) this.classList.remove("show"); };
+async function loadSadm(){
+  const box = document.getElementById("sadmList"); box.innerHTML = "";
+  let r; try { r = await api("/api/site-users"); } catch(e){ return; }
+  if (!r.list) { box.innerHTML = '<div style="padding:20px;text-align:center;color:#b0b3b8;font-size:13px">' + esc(r.error||"无法加载") + '</div>'; return; }
+  r.list.forEach(function(item){
+    const el = document.createElement("div"); el.className = "join-item";
+    let tag = "";
+    if (item.isOwner) tag = '<span class="mtag owner">站长</span>';
+    else if (item.role === "admin") tag = '<span class="mtag" style="background:#f3e8ff;color:#a855f7">全站管理员</span>';
+    if (item.banned) tag += '<span class="mtag" style="background:#fde2e2;color:#f56c6c">已封禁</span>';
+    el.innerHTML = '<span class="jname">' + nameHtml(item.user, item.nick, item.role, item.banned) + '</span>' + tag;
+    if (!item.isOwner) {
+      const btns = document.createElement("div"); btns.className = "mrow-btns";
+      if (isOwner) {
+        const b = document.createElement("button");
+        const on = item.role === "admin";
+        b.className = "mbtn" + (on ? " cancel" : "");
+        b.style.background = on ? "#f0f0f0" : "#a855f7";
+        b.style.color = on ? "#666" : "#fff";
+        b.textContent = on ? "取消管理员" : "设为管理员";
+        b.onclick = async function(){
+          const rr = await api("/api/set-site-admin", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ member: item.user, enable: !on }) });
+          if (rr.ok) { await loadSiteRoles(); loadSadm(); loadGroups(false); loadMsgs(); } else alert(rr.msg || "操作失败");
+        };
+        btns.appendChild(b);
+      }
+      if (!item.banned) {
+        const banBtn = document.createElement("button");
+        banBtn.className = "mbtn"; banBtn.style.background = "#f56c6c"; banBtn.textContent = "封禁";
+        banBtn.onclick = function(){ doBanUser(item.user); };
+        btns.appendChild(banBtn);
+      } else {
+        const unbanBtn = document.createElement("button");
+        unbanBtn.className = "mbtn"; unbanBtn.style.background = "#389e5c"; unbanBtn.textContent = "解封";
+        unbanBtn.onclick = async function(){
+          if (!confirm("确定解封 " + item.user + " ？")) return;
+          const rr = await api("/api/unban-user", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ target: item.user }) });
+          if (rr.ok) { toast("已解封", item.user); loadSadm(); } else alert(rr.msg || "解封失败");
+        };
+        btns.appendChild(unbanBtn);
+      }
+      el.appendChild(btns);
+    }
+    box.appendChild(el);
+  });
+  refreshOnline();
+}
+function showBanPage(data) {
+  const box = document.getElementById("banBox");
+  const st = data.appeal && data.appeal.status;
+  let appealHtml;
+  if (st === "pending") appealHtml = '<div class="ban-appeal-status">你的检讨已提交，等待管理员审阅。</div>';
+  else if (st === "rejected") appealHtml = '<textarea id="banAppealText" placeholder="写检讨（至少50字）…"></textarea><div class="ban-appeal-status">检讨已被驳回，可重新提交。</div><button id="banAppealSubmit">重新提交</button>';
+  else appealHtml = '<textarea id="banAppealText" placeholder="写检讨（至少50字）…"></textarea><button id="banAppealSubmit">提交检讨</button>';
+  box.innerHTML = '<h1>🚫 你已被封禁</h1><div class="ban-reason">原因：' + esc(data.reason || "无") + '</div><div class="ban-left">剩余 ' + (data.daysLeft || 0) + ' 天</div>' + appealHtml;
+  document.getElementById("banMask").classList.add("show");
+  const btn = document.getElementById("banAppealSubmit");
+  if (btn) {
+    btn.onclick = async function(){
+      const text = document.getElementById("banAppealText").value.trim();
+      if (text.length < 50) { alert("检讨至少50字"); return; }
+      btn.disabled = true;
+      const r = await fetch("/api/appeal", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ user: me, text: text }) }).then(x => x.json()).catch(function(){ return {}; });
+      if (r.ok) { box.querySelector('textarea').outerHTML = '<div class="ban-appeal-status">检讨已提交，等待管理员审阅。</div>'; btn.remove(); }
+      else { btn.disabled = false; alert(r.msg || "提交失败"); }
+    };
+  }
+}
+async function checkBanned(){ try { const r = await fetch("/api/ban-status").then(x => x.json()); if (r && r.banned) showBanPage(r); } catch(e){} }
+async function doBanUser(target) {
+  const reason = prompt("封禁 " + target + " 的原因：");
+  if (reason === null) return;
+  const r = await api("/api/ban-user", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ target: target, reason: reason }) });
+  if (r.ok) { toast("封禁成功", target + " 已被封禁一年"); await loadSiteRoles(); loadSadm(); } else alert(r.msg || "封禁失败");
+}
+async function loadBanList() {
+  const box = document.getElementById("banList"); box.innerHTML = "";
+  let r; try { const res = await fetch("/api/ban-list").then(x => x.json()); r = res; } catch(e) { box.innerHTML = '<div style="padding:20px;text-align:center;color:#b0b3b8;font-size:13px">加载失败</div>'; return; }
+  if (!r.list) { box.innerHTML = '<div style="padding:20px;text-align:center;color:#b0b3b8;font-size:13px">无权查看</div>'; return; }
+  if (!r.list.length) { box.innerHTML = '<div style="padding:20px;text-align:center;color:#b0b3b8;font-size:13px">暂无封禁用户</div>'; return; }
+  r.list.forEach(function(b){
+    const el = document.createElement("div"); el.className = "ban-list-item";
+    let appealHtml = '<div class="bl-meta">检讨：未提交</div>';
+    const st = b.appeal && b.appeal.status;
+    if (st === "pending") appealHtml = '<div class="ban-appeal-box">检讨内容：<div style="color:#444;margin-top:4px">' + esc(b.appeal.text) + '</div><div style="margin-top:6px;display:flex;gap:8px"><button class="mbtn" style="background:#389e5c;color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer" data-act="approve">通过解封</button><button class="mbtn kick" style="border:none;padding:4px 10px;border-radius:6px;cursor:pointer" data-act="reject">驳回</button></div></div>';
+    else if (st === "rejected") appealHtml = '<div class="bl-meta">检讨：已驳回</div>';
+    el.innerHTML = '<span class="bl-name">' + nameHtml(b.user, b.nick, "", true) + '</span><span class="mtag" style="background:#fde2e2;color:#f56c6c">封禁中</span><div class="bl-meta">剩余 ' + b.daysLeft + ' 天 · 原因：' + esc(b.reason || "无") + ' · 操作人：' + esc(b.byNick || b.by) + '</div>' + appealHtml + '<button class="mbtn" data-act="unban" style="background:#389e5c;color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;margin-left:auto">解封</button>';
+    el.querySelectorAll("button[data-act]").forEach(function(btn){
+      btn.onclick = async function(){
+        const act = btn.getAttribute("data-act");
+        if (act === "unban") {
+          if (!confirm("确定解封 " + b.user + " ？")) return;
+          const rr = await fetch("/api/unban-user", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({target: b.user}) }).then(x => x.json());
+          alert(rr.msg || (rr.ok ? "已解封" : "失败")); loadBanList();
+        } else {
+          const rr = await fetch("/api/review-appeal", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({target: b.user, action: act}) }).then(x => x.json());
+          alert(rr.msg || (rr.ok ? "操作成功" : "失败")); loadBanList();
+        }
+      };
+    });
+    box.appendChild(el);
+  });
+  refreshOnline();
+}
+document.getElementById("banListBtn").onclick = function(){ loadBanList(); document.getElementById("banListMask").classList.add("show"); };
+document.getElementById("banListClose").onclick = function(){ document.getElementById("banListMask").classList.remove("show"); };
+document.getElementById("banListMask").onclick = function(e){ if (e.target === this) this.classList.remove("show"); };
+document.getElementById("joinBtn").onclick = async function(){ await loadJoinList(); document.getElementById("joinMask").classList.add("show"); };
+document.getElementById("joinClose").onclick = function(){ document.getElementById("joinMask").classList.remove("show"); };
+document.getElementById("joinMask").onclick = function(e){ if (e.target === this) this.classList.remove("show"); };
+async function loadJoinList(){
+  const d = await api("/api/groups"); const all = d.groups || [];
+  const box = document.getElementById("joinList"); box.innerHTML = "";
+  if (!all.length) { box.innerHTML = '<div style="padding:20px;text-align:center;color:#b0b3b8;font-size:13px">还没有任何群</div>'; return; }
+  all.forEach(function(g){
+    const joined = groupsCache.some(function(x){ return x.id === g.id; });
+    const el = document.createElement("div"); el.className = "join-item";
+    el.innerHTML = '<span class="jname">' + esc(g.name) + '</span><span class="jcount">' + g.count + ' 人</span><button class="jbtn' + (joined ? ' done' : '') + '">' + (joined ? '已加入' : '加入') + '</button>';
+    const btn = el.querySelector(".jbtn");
+    if (!joined) {
+      btn.onclick = async function(){
+        btn.disabled = true;
+        const r = await api("/api/join", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({group:g.id}) });
+        if (r.ok) { document.getElementById("joinMask").classList.remove("show"); await loadGroups(false); switchTo(g.id, g.name, false); }
+        else { btn.disabled = false; alert(r.error || "加入失败"); }
+      };
+    }
+    box.appendChild(el);
+  });
+}
+document.getElementById("newBtn").onclick = async function(){
+  const n = prompt("输入群名："); if (!n || !n.trim()) return;
+  const r = await api("/api/groups", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({name:n.trim()}) });
+  if (r.ok) loadGroups(true); else alert(r.msg||"建群失败");
+};
+document.getElementById("dmBtn").onclick = function(){ document.getElementById("dmInput").value = ""; document.getElementById("dmMask").classList.add("show"); document.getElementById("dmInput").focus(); };
+document.getElementById("dmClose").onclick = function(){ document.getElementById("dmMask").classList.remove("show"); };
+document.getElementById("dmMask").onclick = function(e){ if (e.target === this) this.classList.remove("show"); };
+document.getElementById("dmGo").onclick = openDM;
+document.getElementById("dmInput").addEventListener("keydown", function(e){ if (e.key === "Enter") { e.preventDefault(); openDM(); } });
+async function openDM(){
+  const peer = document.getElementById("dmInput").value.trim(); if (!peer) return;
+  const r = await api("/api/dm", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ peer: peer }) });
+  if (!r.ok) { alert(r.msg || "发起私聊失败"); return; }
+  document.getElementById("dmMask").classList.remove("show"); await loadDMs(); switchTo(r.id, "私聊：" + peer, true);
+}
+async function loadDMs(){
+  const r = await api("/api/dm-list"); dmsCache = r.dms || [];
+  await Promise.all(dmsCache.map(async function(dm){
+    try { const rr = await api("/api/messages?group=" + encodeURIComponent(dm.id)); const arr = rr.messages || []; if (arr.length) lastDmMsg[dm.id] = arr[arr.length-1]; } catch(e){}
+  }));
+}
+function updateGroupOps() {
+  const ops = document.getElementById("groupOps");
+  const quitBtn = document.getElementById("quitBtn");
+  const disBtn  = document.getElementById("disBtn");
+  const memberBtn = document.getElementById("memberBtn");
+  quitBtn.style.display = "none";
+  disBtn.style.display  = "none";
+  ops.style.display = "none";
+  memberBtn.style.display = "inline";
+  if (!me) return;
+  if (!gid || gid === "lobby") return;
+  if (gid.indexOf("dm_") === 0) { memberBtn.style.display = "none"; return; }
+  const g = groupsCache.filter(function(x){ return x.id === gid; })[0];
+  if (!g) { loadGroups(false).catch(function(){}); return; }
+  ops.style.display = "inline";
+  const isOwnerOfGroup = (g.owner === me);
+  // 群主：只能解散，不能退出
+  if (isOwnerOfGroup) {
+    disBtn.style.display = "inline";
+    return;
+  }
+  // 非群主：一定能退出
+  quitBtn.style.display = "inline";
+  // 全站管理员额外拥有解散权限
+  if (isAdmin) disBtn.style.display = "inline";
+}
+document.getElementById("memberBtn").onclick = async function(){ await loadMembers(); document.getElementById("memberMask").classList.add("show"); };
+document.getElementById("memberClose").onclick = function(){ document.getElementById("memberMask").classList.remove("show"); };
+document.getElementById("memberMask").onclick = function(e){ if (e.target === this) this.classList.remove("show"); };
+document.getElementById("inviteBtn").onclick = async function(){
+  const g = groupsCache.filter(function(x){ return x.id === gid; })[0];
+  const ok = (g && g.owner === me) || curAdmins.indexOf(me) >= 0 || isAdmin;
+  if (!ok) { alert("只有群主、群管理员或全站管理员能拉人"); return; }
+  const name = prompt("输入要拉进群的账号："); if (!name || !name.trim()) return;
+  const r = await api("/api/invite-member", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ group: gid, member: name.trim() }) });
+  if (r.ok) { alert("已拉入群"); loadMembers(); loadGroups(false); } else alert(r.msg || "拉人失败");
+};
+async function loadMembers(){
+  const d = await api("/api/members?group=" + encodeURIComponent(gid));
+  const arr = d.members || [];
+  curOwner = d.owner || null; curAdmins = d.admins || [];
+  const canManage = (curOwner === me) || curAdmins.indexOf(me) >= 0 || isAdmin;
+  document.getElementById("inviteBtn").style.display = canManage ? "inline" : "none";
+  const box = document.getElementById("memberList"); box.innerHTML = "";
+  if (!arr.length) { box.innerHTML = '<div style="padding:20px;text-align:center;color:#b0b3b8;font-size:13px">暂无成员</div>'; return; }
+  arr.forEach(function(mm){
+    const name = mm.user, nick = mm.nick, role = mm.role;
+    const el = document.createElement("div"); el.className = "join-item";
+    let tagHtml = "";
+    if (name === curOwner) tagHtml = '<span class="mtag owner">群主</span>';
+    else if (curAdmins.indexOf(name) >= 0) tagHtml = '<span class="mtag">管理员</span>';
+    if (role === "owner") tagHtml += '<span class="mtag owner">站长</span>';
+    else if (role === "admin") tagHtml += '<span class="mtag" style="background:#f3e8ff;color:#a855f7">全站管理员</span>';
+    if (mm.banned) tagHtml += '<span class="mtag" style="background:#fde2e2;color:#f56c6c">已封禁</span>';
+    el.innerHTML = '<span class="jname">' + nameHtml(name, nick, role, mm.banned) + '</span>' + tagHtml;
+    const btns = document.createElement("div"); btns.className = "mrow-btns";
+    if (curOwner === me && name !== curOwner) {
+      const isAd = curAdmins.indexOf(name) >= 0;
+      const adBtn = document.createElement("button");
+      adBtn.className = "mbtn" + (isAd ? " cancel" : "");
+      adBtn.textContent = isAd ? "取消管理" : "设为管理";
+      adBtn.onclick = async function(){
+        const r = await api("/api/set-admin", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ group: gid, member: name, enable: !isAd }) });
+        if (r.ok) loadMembers(); else alert(r.msg || "操作失败");
+      };
+      btns.appendChild(adBtn);
+    }
+    if (canManage && name !== curOwner && name !== me && !(role === "owner")) {
+      const kickBtn = document.createElement("button");
+      kickBtn.className = "mbtn kick"; kickBtn.textContent = "移除";
+      kickBtn.onclick = async function(){
+        if (!confirm("确定移除成员 " + dn(name, nick) + " ？")) return;
+        const r = await api("/api/kick-member", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ group: gid, member: name }) });
+        if (r.ok) loadMembers(); else alert(r.msg || "移除失败");
+      };
+      btns.appendChild(kickBtn);
+    }
+    if (btns.children.length) el.appendChild(btns);
+    box.appendChild(el);
+  });
+  refreshOnline();
+}
+function applyAnnStyle(h){
+  const bodyEl = document.getElementById("annBody"), textEl = document.getElementById("annText"), metaEl = document.getElementById("annMeta");
+  if (h === null || h === undefined) { bodyEl.style.height = ""; textEl.style.fontSize = ""; textEl.style.lineHeight = ""; metaEl.style.fontSize = ""; metaEl.style.marginTop = ""; return; }
+  let r = (h - 24) / (400 - 24); if (r < 0) r = 0; if (r > 1) r = 1;
+  const fs = 12 + r * 4, lh = 1.25 + r * 0.35, mt = 2 + r * 4;
+  bodyEl.style.height = h + "px";
+  textEl.style.fontSize = fs.toFixed(1) + "px";
+  textEl.style.lineHeight = lh.toFixed(2);
+  metaEl.style.fontSize = Math.max(10, fs - 1).toFixed(1) + "px";
+  metaEl.style.marginTop = mt.toFixed(1) + "px";
+}
+async function loadAnnouncement(){
+  const bar = document.getElementById("annBar"), editEl = document.getElementById("annEdit"), toggleEl = document.getElementById("annToggle");
+  if (gid.indexOf("dm_") === 0) { bar.classList.remove("show"); return; }
+  let a = null;
+  try { const r = await api("/api/announcement?group=" + encodeURIComponent(gid)); a = r.announcement; } catch(e){ a = null; }
+  const g = groupsCache.filter(function(x){ return x.id === gid; })[0];
+  let canEdit = isAdmin;
+  if (g && g.owner === me) canEdit = true;
+  if (curAdmins.indexOf(me) >= 0) canEdit = true;
+  const hasText = !!(a && a.text);
+  if (!hasText && !canEdit) { bar.classList.remove("show"); return; }
+  bar.classList.add("show");
+  if (hasText) {
+    document.getElementById("annText").textContent = a.text;
+    document.getElementById("annText").style.color = "";
+    document.getElementById("annMeta").textContent = "—— " + (a.nick || a.user) + " · " + fmtTime(a.time);
+  } else {
+    document.getElementById("annText").textContent = "暂无公告";
+    document.getElementById("annText").style.color = "#b89b6e";
+    document.getElementById("annMeta").textContent = "";
+  }
+  editEl.style.display = canEdit ? "inline" : "none";
+  editEl.textContent = hasText ? "编辑" : "发布公告";
+  toggleEl.style.display = hasText ? "inline" : "none";
+  const collapsed = annCollapsed[gid] === true;
+  bar.classList.toggle("collapsed", collapsed);
+  toggleEl.textContent = collapsed ? "展开" : "收起";
+  if (collapsed) applyAnnStyle(null);
+  else if (annHeightMap[gid]) applyAnnStyle(annHeightMap[gid]);
+  else applyAnnStyle(null);
+}
+document.getElementById("annToggle").onclick = function(){
+  const bar = document.getElementById("annBar");
+  const nowCollapsed = !bar.classList.contains("collapsed");
+  bar.classList.toggle("collapsed", nowCollapsed);
+  annCollapsed[gid] = nowCollapsed;
+  document.getElementById("annToggle").textContent = nowCollapsed ? "展开" : "收起";
+  if (nowCollapsed) applyAnnStyle(null);
+  else if (annHeightMap[gid]) applyAnnStyle(annHeightMap[gid]);
+};
+(function(){
+  const bar = document.getElementById("annBar"), bodyEl = document.getElementById("annBody"), rz = document.getElementById("annResizer");
+  let dragging = false, startY = 0, startH = 0;
+  rz.addEventListener("mousedown", function(e){ if (bar.classList.contains("collapsed")) return; dragging = true; startY = e.clientY; startH = bodyEl.offsetHeight; document.body.style.cursor = "ns-resize"; e.preventDefault(); });
+  document.addEventListener("mousemove", function(e){ if (!dragging) return; let nh = startH + (e.clientY - startY); if (nh < 24) nh = 24; if (nh > 400) nh = 400; applyAnnStyle(nh); });
+  document.addEventListener("mouseup", function(){ if (!dragging) return; dragging = false; document.body.style.cursor = ""; annHeightMap[gid] = bodyEl.offsetHeight; });
+})();
+document.getElementById("annEdit").onclick = async function(){
+  try { const d = await api("/api/members?group=" + encodeURIComponent(gid)); curOwner = d.owner || null; curAdmins = d.admins || []; } catch(e){}
+  let cur = "";
+  try { const r = await api("/api/announcement?group=" + encodeURIComponent(gid)); if (r.announcement) cur = r.announcement.text || ""; } catch(e){}
+  document.getElementById("annInput").value = cur;
+  document.getElementById("annMask").classList.add("show");
+  document.getElementById("annInput").focus();
+};
+document.getElementById("annClose").onclick = function(){ document.getElementById("annMask").classList.remove("show"); };
+document.getElementById("annMask").onclick = function(e){ if (e.target === this) this.classList.remove("show"); };
+document.getElementById("annSave").onclick = async function(){
+  const text = document.getElementById("annInput").value.trim();
+  const r = await api("/api/announcement", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ group: gid, text: text }) });
+  if (r.ok) { document.getElementById("annMask").classList.remove("show"); annCollapsed[gid] = false; loadAnnouncement(); } else alert(r.msg || "保存失败");
+};
+function setBenQuote(user, nick, text) {
+  pendingBenQuote = { user: user, nick: nick || user, text: text };
+  document.getElementById("benQuoteText").textContent = dn(user, nick) + "：" + text;
+  document.getElementById("benQuoteBar").classList.add("show");
+  document.getElementById("benInput").focus();
+}
+function clearBenQuote() { pendingBenQuote = null; document.getElementById("benQuoteBar").classList.remove("show"); document.getElementById("benQuoteText").textContent = ""; }
+document.getElementById("benQuoteClose").onclick = clearBenQuote;
+document.getElementById("benBtn").onclick = function(){ clearBenQuote(); document.getElementById("benMask").classList.add("show"); loadBens(); };
+document.getElementById("benClose").onclick = function(){ document.getElementById("benMask").classList.remove("show"); };
+document.getElementById("benMask").onclick = function(e){ if (e.target === this) this.classList.remove("show"); };
+async function loadBens(){
+  const r = await api("/api/bens"); const arr = r.bens || [];
+  const box = document.getElementById("benList"); const openMap = {};
+  box.querySelectorAll(".ben-comments.show").forEach(function(el){ openMap[el.getAttribute("data-for")] = true; });
+  box.innerHTML = "";
+  if (!arr.length) { box.innerHTML = '<div style="padding:30px;text-align:center;color:#b0b3b8;font-size:13px">还没有犇犇，发一条吧~</div>'; return; }
+  arr.forEach(function(bn){
+    const card = document.createElement("div"); card.className = "ben-card"; card.setAttribute("data-id", bn.id);
+    let quoteHtml = "";
+    if (bn.quote) { const qtext = bn.quote.text ? renderContent(bn.quote.text) : "[已撤回]"; quoteHtml = '<div class="quote-block" style="margin-top:8px">' + nameHtml(bn.quote.user, bn.quote.nick, siteRoleMap[bn.quote.user]) + '：' + qtext + '</div>'; }
+    const canDel = bn.user === me || isAdmin;
+    const delBtn = canDel ? '<span class="bc-del" style="font-size:11px;color:#9aa0a6;cursor:pointer">删除</span>' : '';
+    const cmtCount = (bn.comments || []).length;
+    card.innerHTML = '<div class="bc-head"><div class="avatar" style="width:26px;height:26px;font-size:12px;background:' + colorOf(bn.user) + '">' + esc(initial(dn(bn.user, bn.nick))) + '</div><span class="bc-name">' + nameHtml(bn.user, bn.nick, bn.role) + '</span><span class="bc-time">' + fmtTime(bn.time) + '</span><div class="bc-actions"><span class="bc-quote">引用</span><span class="bc-cmt">评论' + (cmtCount ? ' ' + cmtCount : '') + '</span>' + delBtn + '</div></div>' + quoteHtml + '<div class="bc-text">' + renderContent(bn.text) + '</div><div class="ben-comments' + (openMap[bn.id] ? ' show' : '') + '" data-for="' + bn.id + '"><div class="ben-cmt-list"></div><div class="ben-cmt-input"><input placeholder="写评论…"><button>发送</button></div></div>';
+    const cmtBox = card.querySelector(".ben-comments"); const cmtList = card.querySelector(".ben-cmt-list");
+    (bn.comments || []).forEach(function(c){
+      const cEl = document.createElement("div"); cEl.className = "ben-cmt";
+      cEl.innerHTML = nameHtml(c.user, c.nick, c.role) + '：' + renderContent(c.text) + '<span class="bct">' + fmtTime(c.time) + '</span>';
+      cmtList.appendChild(cEl);
+    });
+    card.querySelector(".bc-quote").onclick = function(){ setBenQuote(bn.user, bn.nick, bn.text); };
+    card.querySelector(".bc-cmt").onclick = function(){ cmtBox.classList.toggle("show"); };
+    const delEl = card.querySelector(".bc-del");
+    if (delEl) {
+      delEl.onclick = async function(){
+        if (!confirm("确定删除这条犇犇？")) return;
+        const rr = await api("/api/ben-delete", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id: bn.id}) });
+        if (rr.ok) loadBens(); else alert(rr.msg || ("删除失败：" + (rr.error || "")));
+      };
+    }
+    const inp = card.querySelector(".ben-cmt-input input"); const btn = card.querySelector(".ben-cmt-input button");
+    function doComment(){
+      const t = inp.value.trim(); if (!t) return;
+      api("/api/ben-comment", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id: bn.id, text: t}) }).then(function(rr){
+        if (rr.ok) { inp.value = ""; loadBens(); } else alert(rr.msg || "评论失败");
+      });
+    }
+    btn.onclick = doComment;
+    inp.addEventListener("keydown", function(e){ if (e.key === "Enter") { e.preventDefault(); doComment(); } });
+    box.appendChild(card);
+  });
+  typesetMath(box); highlightIn(box); refreshOnline();
+}
+document.getElementById("benSend").onclick = async function(){
+  const box = document.getElementById("benInput"); const t = box.value.trim(); if (!t) return;
+  const payload = { text: t }; if (pendingBenQuote) payload.quote = pendingBenQuote;
+  const r = await api("/api/bens", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+  if (r.ok) { box.value = ""; clearBenQuote(); loadBens(); } else alert(r.msg || "发布失败");
+};
+document.getElementById("noticeBtn").onclick = async function(){ await loadNotices(); document.getElementById("noticeMask").classList.add("show"); };
+document.getElementById("noticeClose").onclick = function(){ document.getElementById("noticeMask").classList.remove("show"); };
+document.getElementById("noticeMask").onclick = function(e){ if (e.target === this) this.classList.remove("show"); };
+document.getElementById("noticeReadAll").onclick = async function(){ await api("/api/notices-read", { method:"POST", headers:{"Content-Type":"application/json"}, body:"{}" }); loadNotices(); };
+document.getElementById("noticeClear").onclick = async function(){ if (!confirm("清空所有通知？")) return; await api("/api/notices-clear", { method:"POST", headers:{"Content-Type":"application/json"}, body:"{}" }); loadNotices(); };
+async function loadNotices(){
+  const r = await api("/api/notices"); const arr = r.notices || [];
+  updateNoticeBadge(r.unread || 0);
+  const box = document.getElementById("noticeList"); box.innerHTML = "";
+  if (!arr.length) { box.innerHTML = '<div style="padding:24px;text-align:center;color:#b0b3b8;font-size:13px">暂无通知</div>'; return; }
+  arr.forEach(function(n){
+    const el = document.createElement("div");
+    el.className = "notice-item" + (n.read ? "" : " unread");
+    const label = n.type === "mention" ? "@ 提醒" : n.type === "ben-quote" ? "犇犇引用" : n.type === "ben-comment" ? "犇犇评论" : n.type === "post-reply" ? "讨论区回复" : "讨论区引用";
+    el.innerHTML = '<div class="nt-top"><span class="nt-from">' + nameHtml(n.from, n.fromNick, siteRoleMap[n.from]) + '</span><span>' + label + '</span><span style="margin-left:auto">' + fmtTime(n.time) + '</span></div><div class="nt-text">' + esc(n.text) + '</div>';
+    box.appendChild(el);
+  });
+  refreshOnline();
+}
+function updateNoticeBadge(n){ const b = document.getElementById("noticeBadge"); if (n > 0) { b.style.display = "inline-block"; b.textContent = n > 99 ? "99+" : n; } else b.style.display = "none"; }
+async function pollNotices(){
+  try {
+    const r = await api("/api/notices"); const arr = r.notices || [];
+    updateNoticeBadge(r.unread || 0);
+    if (arr.length) {
+      const newest = arr[0];
+      if (lastNoticeId && newest.id !== lastNoticeId) {
+        for (let i = 0; i < arr.length; i++) {
+          if (arr[i].id === lastNoticeId) break;
+          const n = arr[i]; if (n.read) continue;
+          const label = n.type === "mention" ? "@ 提醒" : n.type === "ben-quote" ? "犇犇被引用" : n.type === "ben-comment" ? "犇犇被评论" : n.type === "post-reply" ? "讨论区被回复" : "讨论区被引用";
+          toast(label, dn(n.from, n.fromNick) + "：" + n.text);
+        }
+      }
+      lastNoticeId = newest.id;
+    }
+  } catch(e){}
+}
+document.getElementById("forumBtn").onclick = function(){ openForumList(); };
+document.getElementById("forumClose").onclick = function(){ document.getElementById("forumMask").classList.remove("show"); };
+document.getElementById("forumMask").onclick = function(e){ if (e.target === this) this.classList.remove("show"); };
+function showForum(html, headTitle){
+  document.getElementById("forumHead").innerHTML = esc(headTitle) + '<span class="post-close" id="forumClose">✕</span>';
+  document.getElementById("forumBody").innerHTML = html;
+  document.getElementById("forumClose").onclick = function(){ document.getElementById("forumMask").classList.remove("show"); };
+  document.getElementById("forumMask").classList.add("show");
+}
+async function openForumList(){
+  currentPostId = null;
+  const r = await api("/api/posts"); const arr = r.posts || [];
+  let html = '<div class="post-toolbar"><span class="pt-title">共 ' + arr.length + ' 个帖子</span><button id="newPostBtn">发新帖</button></div><div class="post-list" id="postListView">';
+  if (!arr.length) html += '<div style="padding:40px;text-align:center;color:#b0b3b8;font-size:13px">还没有帖子，来发第一帖吧~</div>';
+  else arr.forEach(function(p){
+    html += '<div class="post-list-item" data-id="' + p.id + '"><div class="pl-title">' + esc(p.title) + '</div><div class="pl-meta"><span>' + nameHtml(p.user, p.nick, p.role) + '</span><span>' + fmtTime(p.time) + '</span><span><b>' + p.replyCount + '</b> 回复</span></div></div>';
+  });
+  html += '</div>';
+  showForum(html, "讨论区");
+  document.getElementById("newPostBtn").onclick = openNewPost;
+  const items = document.querySelectorAll("#postListView .post-list-item");
+  for (let i = 0; i < items.length; i++) items[i].onclick = function(){ openPost(this.getAttribute("data-id")); };
+  refreshOnline();
+}
+function openNewPost(){
+  const html = '<div class="new-post-body"><input id="npTitle" placeholder="输入帖子标题（最多60字）" maxlength="60"><textarea id="npText" placeholder="写点什么…"></textarea></div><div class="new-post-actions"><button id="npSubmit">发布</button></div>';
+  showForum(html, "发新帖");
+  document.getElementById("npSubmit").onclick = async function(){
+    const title = document.getElementById("npTitle").value.trim();
+    const text = document.getElementById("npText").value.trim();
+    if (!title) { alert("标题不能为空"); return; }
+    if (!text) { alert("正文不能为空"); return; }
+    const r = await api("/api/post", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({title: title, text: text}) });
+    if (r.ok) openForumList(); else alert(r.msg || "发布失败");
+  };
+}
+async function openPost(id){
+  currentPostId = id; replyToUser = null;
+  const r = await api("/api/post?id=" + encodeURIComponent(id));
+  if (r.post === undefined && r.error) { alert(r.error); return; }
+  const p = r.post;
+  let html = '<div class="post-detail">';
+  html += '<div class="pd-title">' + esc(p.title) + '</div>';
+  html += '<div class="pd-meta"><span>' + nameHtml(p.user, p.nick, p.role) + '</span><span>' + fmtTime(p.time) + '</span>';
+  if (p.user === me || isAdmin) html += '<span class="pd-del" id="pdDel">删除帖子</span>';
+  html += '</div><div class="pd-text">' + renderContent(p.text) + '</div><div class="pd-replies">';
+  html += '<div style="font-size:13px;font-weight:600;color:#666;margin-bottom:8px">全部回复（' + p.replies.length + '）</div>';
+  if (!p.replies.length) html += '<div style="color:#b0b3b8;font-size:13px;padding:8px 0">还没有回复</div>';
+  else p.replies.forEach(function(rp){
+    html += '<div class="pd-reply"><div class="pr-head">' + nameHtml(rp.user, rp.nick, rp.role) + (rp.to ? '<span>回复</span><span class="pr-to">' + esc(rp.to) + '</span>' : '') + '<span style="margin-left:auto">' + fmtTime(rp.time) + '</span></div><div class="pr-text">' + renderContent(rp.text) + '</div><div class="pr-actions"><span class="pr-reply-btn" data-u="' + esc(rp.user) + '">回复</span></div></div>';
+  });
+  html += '</div></div><div class="pd-input"><div class="pd-reply-bar" id="pdReplyBar">回复 <b id="pdReplyName"></b><span class="prb-close" id="pdReplyClose">✕</span></div><textarea id="pdText" placeholder="写下你的回复…"></textarea><div class="pdi-row"><button id="pdSubmit">回复</button></div></div>';
+  showForum(html, "帖子详情");
+  typesetMath(document.getElementById("forumBody")); highlightIn(document.getElementById("forumBody")); refreshOnline();
+  const delEl = document.getElementById("pdDel");
+  if (delEl) delEl.onclick = async function(){
+    if (!confirm("确定删除此帖？所有回复也会删除。")) return;
+    const rr = await api("/api/post-delete", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id: p.id}) });
+    if (rr.ok) openForumList(); else alert(rr.msg || "删除失败");
+  };
+  const replyBtns = document.querySelectorAll(".pr-reply-btn");
+  for (let i = 0; i < replyBtns.length; i++) replyBtns[i].onclick = function(){
+    replyToUser = this.getAttribute("data-u");
+    document.getElementById("pdReplyBar").classList.add("show");
+    document.getElementById("pdReplyName").textContent = replyToUser;
+    document.getElementById("pdText").focus();
+  };
+  document.getElementById("pdReplyClose").onclick = function(){ replyToUser = null; document.getElementById("pdReplyBar").classList.remove("show"); };
+  document.getElementById("pdSubmit").onclick = async function(){
+    const t = document.getElementById("pdText").value.trim(); if (!t) return;
+    const payload = { id: p.id, text: t }; if (replyToUser) payload.to = replyToUser;
+    const rr = await api("/api/post-reply", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) });
+    if (rr.ok) openPost(p.id); else alert(rr.msg || "回复失败");
+  };
+}
+document.getElementById("quitBtn").onclick = async function(){
+  if (!confirm("确定退出该群？")) return;
+  const r = await api("/api/quit-group", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({group:gid}) });
+  alert(r.msg || (r.ok ? "已退出" : "失败"));
+  if (r.ok) { switchTo("lobby", "大厅", false); loadGroups(true); }
+};
+document.getElementById("disBtn").onclick = async function(){
+  if (!confirm("确定解散该群？不可恢复！")) return;
+  const r = await api("/api/dissolve-group", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({group:gid}) });
+  alert(r.msg || (r.ok ? "已解散" : "失败"));
+  if (r.ok) { switchTo("lobby", "大厅", false); loadGroups(true); }
+};
+function renderConvList() {
+  const box = document.getElementById("convList"); box.innerHTML = "";
+  const kw = document.getElementById("search").value.trim().toLowerCase();
+  function addConv(id, name, isDm, rawUser, role){
+    const lm = isDm ? lastDmMsg[id] : lastMsg[id];
+    let preview = "";
+    if (lm) { if (lm.sys) preview = lm.sys; else preview = dn(lm.user, lm.nick) + "：" + (lm.deleted ? "[已撤回]" : lm.text); }
+    const timeStr = lm ? fmtTime(lm.time) : "";
+    const un = unread[id] || 0;
+    const el = document.createElement("div");
+    el.className = "conv" + (id===gid?" active":"") + (isDm?" dm":"");
+    el.dataset.name = name;
+    const namePart = rawUser ? nameHtml(rawUser, name, role) : esc(name);
+    const avaColor = rawUser ? colorOf(rawUser) : colorOf(name);
+    el.innerHTML = '<div class="avatar" style="background:' + avaColor + '">' + esc(initial(name)) + '<span class="dot"></span></div><div class="conv-info"><div class="conv-line1"><span class="conv-name">' + namePart + '</span><span class="conv-time">' + timeStr + '</span></div><div class="conv-preview">' + esc(preview) + (un ? '<span class="badge">' + (un>99?"99+":un) + '</span>' : '') + '</div></div>';
+    el.onclick = function(){ switchTo(id, name, isDm); };
+    box.appendChild(el);
+  }
+  if (dmsCache.length) {
+    const h = document.createElement("div"); h.className = "sec-head"; h.textContent = "私聊"; box.appendChild(h);
+    dmsCache.forEach(function(dm){ const display = dm.peerNick || dm.peer; if (kw && display.toLowerCase().indexOf(kw) < 0) return; addConv(dm.id, display, true, dm.peer, dm.peerRole); });
+  }
+  const filteredGroups = groupsCache.filter(function(g){ return !kw || g.name.toLowerCase().indexOf(kw) >= 0; });
+  if (filteredGroups.length) {
+    const h = document.createElement("div"); h.className = "sec-head"; h.textContent = "群聊"; box.appendChild(h);
+    filteredGroups.forEach(function(g){ addConv(g.id, g.name, false); });
+  }
+}
+async function loadGroups(rebuild) {
+  const d = await api("/api/groups");
+  groupsCache = d.groups || [];
+  await Promise.all(groupsCache.map(async function(g){
+    try { const r = await api("/api/messages?group=" + encodeURIComponent(g.id)); const arr = r.messages || []; if (arr.length) lastMsg[g.id] = arr[arr.length-1]; } catch(e){}
+  }));
+  renderConvList();
+  updateGroupOps();
+  if (rebuild && groupsCache.length && !groupsCache.some(function(g){ return g.id===gid; })) {
+    switchTo(groupsCache[0].id, groupsCache[0].name, false);
+  }
+}
+function switchTo(id, name, isDm) {
+  gid = id; gname = name; unread[id] = 0;
+  lastRenderCount = -1; lastRenderLastId = null;
+  clearQuote();
+  document.getElementById("chatName").textContent = name;
+  document.getElementById("headAvatar").textContent = initial(name);
+  document.getElementById("headAvatar").style.background = isDm ? "#9270ca" : colorOf(name);
+  document.getElementById("memberBtn").style.display = isDm ? "none" : "inline";
+  if (!isDm) api("/api/join", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({group:id}) }).catch(function(){});
+  renderConvList();
+  updateGroupOps();
+  loadMsgs().catch(function(){});
+  loadAnnouncement().catch(function(){});
+  if (!isDm) loadGroups(false).catch(function(){});
+}
+function setQuote(user, nick, text) {
+  pendingQuote = { user: user, nick: nick || user, text: text };
+  document.getElementById("quoteText").textContent = dn(user, nick) + "：" + text;
+  document.getElementById("quoteBar").classList.add("show");
+  document.getElementById("msgInput").focus();
+}
+function clearQuote() { pendingQuote = null; document.getElementById("quoteBar").classList.remove("show"); document.getElementById("quoteText").textContent = ""; }
+document.getElementById("quoteClose").onclick = clearQuote;
+async function send() {
+  const box = document.getElementById("msgInput"); const t = box.value.trim(); if (!t) return;
+  const payload = { text: t, group: gid }; if (pendingQuote) payload.quote = pendingQuote;
+  await api("/api/messages", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) });
+  box.value = ""; box.style.height = "auto"; clearQuote();
+  lastRenderCount = -1; lastRenderLastId = null;
+  loadMsgs();
+  if (gid.indexOf("dm_") === 0) loadDMs(); else loadGroups(false);
+}
+async function recallMsg(id) {
+  if (!id) { alert("这条消息无法撤回"); return; }
+  if (!confirm("确定撤回这条消息？")) return;
+  const r = await api("/api/recall", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id, group: gid }) });
+  if (r.ok) { lastRenderCount = -1; lastRenderLastId = null; loadMsgs(); if (gid.indexOf("dm_") === 0) loadDMs(); else loadGroups(false); }
+  else alert(r.error || "撤回失败");
+}
+async function loadMsgs() {
+  const d = await api("/api/messages?group=" + encodeURIComponent(gid));
+  const area = document.getElementById("msgArea"); const arr = d.messages || [];
+  const curLastId = arr.length ? arr[arr.length-1].id : null;
+  if (arr.length === lastRenderCount && curLastId === lastRenderLastId) return;
+  document.getElementById("chatStatus").textContent = arr.length ? (arr.length + " 条消息") : "";
+  if (!arr.length) { area.innerHTML = '<div class="empty">还没有消息，说点什么吧~</div>'; lastRenderCount = 0; lastRenderLastId = null; return; }
+  const nearBottom = (area.scrollHeight - area.scrollTop - area.clientHeight) < 80;
+  area.innerHTML = "";
+  let lastUser = null;
+  arr.forEach(function(m){
+    if (m.sys) { const tip = document.createElement("div"); tip.className = "sys-tip"; tip.textContent = m.sys; area.appendChild(tip); lastUser = null; return; }
+    if (m.deleted) { const tip = document.createElement("div"); tip.className = "sys-tip"; tip.textContent = (m.user === me ? "你" : dn(m.user, m.nick)) + " 撤回了一条消息"; area.appendChild(tip); lastUser = m.user; return; }
+    const mine = m.user === me;
+    const row = document.createElement("div"); row.className = "msg-row " + (mine ? "me" : "them");
+    const showAvatar = (lastUser !== m.user) || mine;
+    const avatarHtml = showAvatar ? '<div class="avatar" style="background:' + colorOf(m.user) + '">' + esc(initial(dn(m.user, m.nick))) + '</div>' : '<div class="avatar" style="visibility:hidden"></div>';
+    const recallHtml = (mine || isAdmin) ? '<span class="recall-btn" data-id="' + (m.id || '') + '">撤回</span>' : "";
+    const quoteBtnHtml = '<span class="quote-btn" data-quser="' + esc(m.user) + '" data-qnick="' + esc(m.nick || m.user) + '" data-qtext="' + esc(m.text) + '">引用</span>';
+    let quoteHtml = "";
+    if (m.quote) { const qtext = m.quote.text ? renderContent(m.quote.text) : "[已撤回]"; quoteHtml = '<div class="quote-block">' + nameHtml(m.quote.user, m.quote.nick, siteRoleMap[m.quote.user]) + '：' + qtext + '</div>'; }
+    const nameTime = '<div class="msg-head">' + nameHtml(m.user, m.nick, m.role) + '<span class="msg-time">' + fmtTime(m.time) + '</span></div>';
+    row.innerHTML = avatarHtml + '<div class="bubble-wrap">' + nameTime + quoteBtnHtml + recallHtml + quoteHtml + '<span class="bubble">' + renderContent(m.text) + '</span></div>';
+    area.appendChild(row); lastUser = m.user;
+  });
+  const qbtns = area.querySelectorAll(".quote-btn");
+  for (let i = 0; i < qbtns.length; i++) qbtns[i].addEventListener("click", function(){ setQuote(this.getAttribute("data-quser"), this.getAttribute("data-qnick"), this.getAttribute("data-qtext")); });
+  const btns = area.querySelectorAll(".recall-btn");
+  for (let i = 0; i < btns.length; i++) btns[i].addEventListener("click", function(){ recallMsg(this.getAttribute("data-id")); });
+  lastRenderCount = arr.length; lastRenderLastId = curLastId;
+  typesetMath(area); highlightIn(area); refreshOnline();
+  if (nearBottom) area.scrollTop = area.scrollHeight;
+}
+document.getElementById("sendBtn").onclick = send;
+const input = document.getElementById("msgInput");
+input.addEventListener("keydown", function(e){ if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+input.addEventListener("input", function(){ input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 120) + "px"; });
+api("/api/me").then(function(d){
+  me = d.username;
+  myNick = d.nick || d.username;
+  isOwner = !!d.siteOwner;
+  isAdmin = !!d.siteAdmin;
+  if (isOwner || isAdmin) document.getElementById("sadmBtn").style.display = "inline";
+  if (isOwner || isAdmin) document.getElementById("banListBtn").style.display = "inline";
+  checkBanned();
+  loadSiteRoles().catch(function(){});
+  loadDMs().then(function(){ renderConvList(); }).catch(function(){});
+  loadGroups(true).catch(function(){});
+  loadMsgs().catch(function(){});
+  loadAnnouncement().catch(function(){});
+  pollNotices();
+  sendHeartbeat();
+  setInterval(sendHeartbeat, 30000);
+  refreshOnline();
+  setInterval(refreshOnline, 15000);
+}).catch(function(){});
+setInterval(function(){ if (me) { loadMsgs(); } }, 2000);
+setInterval(function(){ if (me && document.getElementById("benMask").classList.contains("show")) { loadBens(); } }, 3000);
+setInterval(function(){ if (me) { pollNotices(); } }, 4000);
+</script>
+</body>
+</html>

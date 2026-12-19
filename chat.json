@@ -1,0 +1,344 @@
+{
+  "users": {
+    "HAOXUANXU": {
+      "salt": "8b5cc6a04120feac",
+      "pwd": "8a7e7572ee1cb1805f917eacb1afaac2e4eddfc65503e2328ad1dd3094322699"
+    },
+    "Eden6668": {
+      "salt": "add57dae954a8728",
+      "pwd": "5ecf8bc287fb790c0a95991bca51fb2971a6daf0a358edbae3f017d4d3adb56a"
+    },
+    "sinecat": {
+      "salt": "63adc719186bd3cc",
+      "pwd": "bdf947e544eaeeb655404152887ec3a53ec14b166e8a8b3fd68e4fca392f44ca"
+    },
+    "chc": {
+      "salt": "d5e96e1f39412e8f",
+      "pwd": "e999433f9d7c25d1fd1dac0eb5133a6b59bd109bd448e5644a8e08ce57d3f702"
+    }
+  },
+  "tokens": {
+    "8bc45c1d92620b07debbcd1360f87757": {
+      "user": "Eden6668",
+      "exp": 1799934665728
+    },
+    "07981fd8398f62ffb72eaf2efc2db9ea": {
+      "user": "sinecat",
+      "exp": 1799937581523
+    },
+    "b126ee866db95177979d86e249102db4": {
+      "user": "chc",
+      "exp": 1799940266119
+    },
+    "a17bb10fcb5d333f518ff5e9bebfb9fd": {
+      "user": "HAOXUANXU",
+      "exp": 1800245522230
+    }
+  },
+  "groups": [
+    {
+      "id": "lobby",
+      "name": "大厅",
+      "owner": "system",
+      "members": [
+        "Eden6668",
+        "sinecat",
+        "HAOXUANXU"
+      ],
+      "admins": []
+    },
+    {
+      "id": "dm_Eden6668_HAOXUANXU",
+      "name": "私聊：Eden6668",
+      "owner": "dm",
+      "members": [
+        "Eden6668",
+        "HAOXUANXU"
+      ],
+      "admins": []
+    },
+    {
+      "id": "g1797342825114",
+      "name": "Withname出题组",
+      "owner": "Eden6668",
+      "members": [
+        "Eden6668",
+        "HAOXUANXU",
+        "sinecat",
+        "chc"
+      ],
+      "admins": []
+    },
+    {
+      "id": "dm_HAOXUANXU_chc",
+      "name": "私聊：chc",
+      "owner": "dm",
+      "members": [
+        "HAOXUANXU",
+        "chc"
+      ],
+      "admins": []
+    },
+    {
+      "id": "dm_HAOXUANXU_sinecat",
+      "name": "私聊：sinecat",
+      "owner": "dm",
+      "members": [
+        "HAOXUANXU",
+        "sinecat"
+      ],
+      "admins": []
+    }
+  ],
+  "messages": [
+    {
+      "id": "0bf04ba7ad17dc9f",
+      "user": "Eden6668",
+      "text": "",
+      "group": "lobby",
+      "time": 1797342784158,
+      "deleted": true,
+      "quote": null
+    },
+    {
+      "id": "5dc86eb1ae369d5e",
+      "user": "HAOXUANXU",
+      "text": "hey bro",
+      "group": "dm_Eden6668_HAOXUANXU",
+      "time": 1797342817229,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "b0ba8808b114b551",
+      "user": "HAOXUANXU",
+      "text": "hey bro",
+      "group": "dm_Eden6668_HAOXUANXU",
+      "time": 1797342817741,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "d4eced8ffb4a65b9",
+      "user": "HAOXUANXU",
+      "text": "以后发私聊",
+      "group": "dm_Eden6668_HAOXUANXU",
+      "time": 1797342827187,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "585038dd938f7804",
+      "user": "system",
+      "text": "",
+      "group": "lobby",
+      "time": 1797342832601,
+      "deleted": false,
+      "quote": null,
+      "sys": "Eden6668 加入了群聊"
+    },
+    {
+      "id": "e8304548defb185c",
+      "user": "system",
+      "text": "",
+      "group": "g1797342825114",
+      "time": 1797342953421,
+      "deleted": false,
+      "quote": null,
+      "sys": "HAOXUANXU 加入了群聊"
+    },
+    {
+      "id": "7bc56701459529cb",
+      "user": "HAOXUANXU",
+      "text": "？？？",
+      "group": "g1797342825114",
+      "time": 1797342957928,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "ee60e0a620c656b8",
+      "user": "HAOXUANXU",
+      "text": "？？？",
+      "group": "g1797342825114",
+      "time": 1797342958664,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "944c01cdcd2fb98e",
+      "user": "Eden6668",
+      "text": "我要当站长",
+      "group": "g1797342825114",
+      "time": 1797343022319,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "f1bd7a3027826886",
+      "user": "Eden6668",
+      "text": "我怎么编辑网址",
+      "group": "g1797342825114",
+      "time": 1797343200411,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "287ab77aeaf1e6fd",
+      "user": "HAOXUANXU",
+      "text": "我试一下让你当站长",
+      "group": "g1797342825114",
+      "time": 1797344463315,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "479ef417bdae5788",
+      "user": "HAOXUANXU",
+      "text": "",
+      "group": "g1797342825114",
+      "time": 1797344463725,
+      "deleted": true,
+      "quote": null
+    },
+    {
+      "id": "95c91e4905208ba0",
+      "user": "HAOXUANXU",
+      "text": "编辑不了",
+      "group": "g1797342825114",
+      "time": 1797344471303,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "eebf934320c3a6e4",
+      "user": "HAOXUANXU",
+      "text": "",
+      "group": "g1797342825114",
+      "time": 1797344473043,
+      "deleted": true,
+      "quote": null
+    },
+    {
+      "id": "a09a8d1a737015ab",
+      "user": "HAOXUANXU",
+      "text": "",
+      "group": "g1797342825114",
+      "time": 1797344474191,
+      "deleted": true,
+      "quote": null
+    },
+    {
+      "id": "20f9c313f7ef2dc0",
+      "user": "HAOXUANXU",
+      "text": "",
+      "group": "g1797342825114",
+      "time": 1797344474272,
+      "deleted": true,
+      "quote": null
+    },
+    {
+      "id": "753ebc94f035047f",
+      "user": "HAOXUANXU",
+      "text": "很显然,我尽力了,但你当不了站长",
+      "group": "g1797342825114",
+      "time": 1797344644693,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "2b1ba08ade968a59",
+      "user": "HAOXUANXU",
+      "text": "",
+      "group": "g1797342825114",
+      "time": 1797344644884,
+      "deleted": true,
+      "quote": null
+    },
+    {
+      "id": "4db1fddfdf323379",
+      "user": "HAOXUANXU",
+      "text": "站长的功能和你一样。。。",
+      "group": "g1797342825114",
+      "time": 1797344675039,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "de87497fba429109",
+      "user": "system",
+      "text": "",
+      "group": "g1797342825114",
+      "time": 1797345799673,
+      "deleted": false,
+      "quote": null,
+      "sys": "sinecat 加入了群聊"
+    },
+    {
+      "id": "d754d2fd69ca37d4",
+      "user": "sinecat",
+      "text": "牛逼",
+      "group": "g1797342825114",
+      "time": 1797345808977,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "7868d6e51d66d543",
+      "user": "sinecat",
+      "text": "这个有说法",
+      "group": "g1797342825114",
+      "time": 1797345820376,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "9f7240b89233caf2",
+      "user": "system",
+      "text": "",
+      "group": "lobby",
+      "time": 1797345824604,
+      "deleted": false,
+      "quote": null,
+      "sys": "sinecat 加入了群聊"
+    },
+    {
+      "id": "baf2fd0c1c3719f2",
+      "user": "system",
+      "text": "",
+      "group": "g1797342825114",
+      "time": 1797348281845,
+      "deleted": false,
+      "quote": null,
+      "sys": "chc 加入了群聊"
+    },
+    {
+      "id": "2e74d95ba0d08d51",
+      "user": "chc",
+      "text": "?",
+      "group": "g1797342825114",
+      "time": 1797348297889,
+      "deleted": false,
+      "quote": null
+    },
+    {
+      "id": "85557e1614629439",
+      "user": "system",
+      "text": "",
+      "group": "lobby",
+      "time": 1797421738734,
+      "deleted": false,
+      "quote": null,
+      "sys": "HAOXUANXU 加入了群聊"
+    }
+  ],
+  "bens": [],
+  "notices": [],
+  "posts": [],
+  "announcements": {},
+  "siteAdmins": [
+    "Eden6668"
+  ],
+  "banned": {},
+  "siteOwner": "HAOXUANXU"
+}
