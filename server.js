@@ -3,15 +3,49 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const archiver = require('archiver');
+
 const DATA_FILE = path.join(__dirname, 'chat.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const TOKEN_TTL = 30 * 24 * 3600 * 1000;
-const PORT = process.env.PORT || 3000;
+const PORT = 3000;
 const RENAME_GAP = 7 * 24 * 3600 * 1000;
 const BAN_MS = 365 * 24 * 3600 * 1000;
+const ONLINE_TTL = 60 * 1000;
+const TYPING_TTL = 6000;          // [升级] 正在输入有效期
+const RATE_WINDOW = 10 * 1000;    // [升级] 限流窗口 10s
+const RATE_MAX = 40;              // [升级] 每窗口每用户最多 40 次写请求
+const PAGE_DEFAULT = 30;          // [升级] 历史分页默认条数
+const PAGE_MAX = 100;
+
+const onlineMap = new Map();
+const typingMap = new Map();      // [升级] key: user|group -> { at }
+const rateMap = new Map();        // [升级] key: user -> { start, count }
+
+// ===== 工具 =====
 function hashPwd(pwd, salt) {
   return crypto.createHash('sha256').update(salt + pwd).digest('hex');
 }
+function newId() { return crypto.randomBytes(8).toString('hex'); }
+function clean(s, max) { return String(s == null ? '' : s).slice(0, max || 100000); }
+
+// [升级] XSS 粗过滤：只做存储层转义，渲染由前端处理；这里防脚本注入到 JSON 时污染
+function sanitizeText(s, max) {
+  let t = String(s == null ? '' : s);
+  if (max) t = t.slice(0, max);
+  return t.replace(/<\s*\/?\s*(script|iframe|object|embed|meta|link|style)/gi, '&lt;$1');
+}
+
+// [升级] 简单限流：返回 true 表示被限
+function isRateLimited(user) {
+  if (!user) return false;
+  const now = Date.now();
+  let rec = rateMap.get(user);
+  if (!rec || now - rec.start > RATE_WINDOW) { rec = { start: now, count: 0 }; rateMap.set(user, rec); }
+  rec.count++;
+  return rec.count > RATE_MAX;
+}
+
+// ===== 数据读写 =====
 function readData() {
   let d;
   try { d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch (e) { d = {}; }
@@ -26,6 +60,8 @@ function readData() {
   if (!d.announcements) { d.announcements = {}; dirty = true; }
   if (!d.siteAdmins) { d.siteAdmins = []; dirty = true; }
   if (!d.banned) { d.banned = {}; dirty = true; }
+  if (!d.readMap) { d.readMap = {}; dirty = true; }        // [升级] 已读状态 { group: { user: lastReadTime } }
+  if (!d.dmUnread) { d.dmUnread = {}; dirty = true; }      // [升级] 私信未读 { user: { gid: count } }
   if (!d.siteOwner) {
     const keys = Object.keys(d.users);
     d.siteOwner = keys.length ? keys[0] : null;
@@ -80,20 +116,19 @@ function getUser(req, d) {
 function addNotice(d, to, from, type, text) {
   if (!to || to === from) return;
   d.notices.push({
-    id: crypto.randomBytes(8).toString('hex'),
-    to: to, from: from, type: type, text: text,
+    id: newId(), to: to, from: from, type: type,
+    kind: type, text: sanitizeText(text, 300),
     time: Date.now(), read: false
   });
-  if (d.notices.length > 1000) d.notices = d.notices.slice(-1000);
+  if (d.notices.length > 2000) d.notices = d.notices.slice(-2000);
 }
 function addSysMsg(d, groupId, text) {
   d.messages.push({
-    id: crypto.randomBytes(8).toString('hex'),
-    user: 'system', text: '', group: groupId,
+    id: newId(), user: 'system', text: '', group: groupId,
     time: Date.now(), deleted: false, quote: null,
     sys: text
   });
-  if (d.messages.length > 2000) d.messages = d.messages.slice(-2000);
+  if (d.messages.length > 5000) d.messages = d.messages.slice(-5000);
 }
 function isManager(g, who) {
   if (!g) return false;
@@ -118,30 +153,51 @@ function roleOf(d, who) {
   if ((d.siteAdmins || []).indexOf(who) >= 0) return 'admin';
   return '';
 }
-function canManageGroup(d, g, who) {
-  return isManager(g, who) || isSiteAdmin(d, who);
-}
-// ===== 封禁辅助 =====
+function canManageGroup(d, g, who) { return isManager(g, who) || isSiteAdmin(d, who); }
 function getBanInfo(d, user) {
   const b = d.banned && d.banned[user];
   if (!b) return null;
   if (b.until && b.until < Date.now()) return null;
   return b;
 }
-// ===== 封禁拦截白名单 =====
+// [升级] 判断某用户能否访问某群/私聊
+function canAccessGroup(d, g, who) {
+  if (!g || !who) return false;
+  if (g.id === 'lobby') return true;
+  return (g.members || []).indexOf(who) >= 0 || isSiteAdmin(d, who);
+}
+// [升级] 判断是否私聊群
+function isDmGroup(id) { return typeof id === 'string' && id.indexOf('dm_') === 0; }
+// [升级] 给私信双方刷未读（发送方除外）
+function bumpDmUnread(d, g, from) {
+  if (!isDmGroup(g.id)) return;
+  if (!d.dmUnread) d.dmUnread = {};
+  (g.members || []).forEach(function(u){
+    if (u === from) return;
+    if (!d.dmUnread[u]) d.dmUnread[u] = {};
+    d.dmUnread[u][g.id] = (d.dmUnread[u][g.id] || 0) + 1;
+  });
+}
+
 const PUBLIC_PATHS = [
   '/api/register', '/api/login', '/api/logout',
   '/api/appeal', '/api/ban-status', '/api/me', '/login.html'
 ];
+
 const server = http.createServer(function(req, res){
   const u = req.url.split('?')[0];
-  // ===== 封禁拦截（放行白名单 + 静态资源）=====
-  if (u.indexOf('/api/') === 0 && PUBLIC_PATHS.indexOf(u) < 0) {
+
+  // ===== 封禁拦截 + [升级] 鉴权统一 + 限流 =====
+  if (u.indexOf('/api/') === 0) {
     const _d = readData();
     const _who = getUser(req, _d);
+    const isPublic = PUBLIC_PATHS.indexOf(u) >= 0;
+    if (!isPublic && !_who && u !== '/api/register' && u !== '/api/login') {
+      return json(res, 401, { error: '未登录' });
+    }
     if (_who) {
       const _ban = getBanInfo(_d, _who);
-      if (_ban) {
+      if (_ban && !isPublic) {
         return json(res, 403, {
           banned: true,
           reason: _ban.reason,
@@ -150,8 +206,13 @@ const server = http.createServer(function(req, res){
           appeal: _ban.appeal || { status: 'none' }
         });
       }
+      // [升级] 写操作限流
+      if (req.method === 'POST' && isRateLimited(_who)) {
+        return json(res, 429, { error: '请求过于频繁，请稍后再试' });
+      }
     }
   }
+
   if (req.method === 'POST' && u === '/api/register') {
     return body(req, function(b){
       const name = (b.username || '').trim();
@@ -169,6 +230,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true });
     });
   }
+
   if (req.method === 'POST' && u === '/api/login') {
     return body(req, function(b){
       const name = (b.username || '').trim();
@@ -181,7 +243,6 @@ const server = http.createServer(function(req, res){
         else pass = (rec.pwd === pwd);
       }
       if (!pass) return json(res, 200, { ok: false, msg: '账号或密码错误' });
-      // 封禁检查
       const ban = getBanInfo(d, name);
       if (ban) {
         return json(res, 200, {
@@ -208,6 +269,7 @@ const server = http.createServer(function(req, res){
       });
     });
   }
+
   if (req.method === 'POST' && u === '/api/logout') {
     const d = readData();
     const t = getToken(req);
@@ -216,6 +278,7 @@ const server = http.createServer(function(req, res){
       'Set-Cookie': 'token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
     });
   }
+
   if (req.method === 'GET' && u === '/api/me') {
     const d = readData();
     const who = getUser(req, d);
@@ -230,7 +293,58 @@ const server = http.createServer(function(req, res){
       renameGap: RENAME_GAP
     });
   }
-  // ========== 个人主页 ==========
+
+  // ===== 在线心跳 =====
+  if (req.method === 'POST' && u === '/api/heartbeat') {
+    const d = readData();
+    const who = getUser(req, d);
+    if (!who) return json(res, 401, { error: '未登录' });
+    onlineMap.set(who, Date.now());
+    return json(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && u === '/api/online') {
+    const d = readData();
+    const who = getUser(req, d);
+    if (!who) return json(res, 401, { error: '未登录' });
+    const now = Date.now();
+    const list = [];
+    onlineMap.forEach(function(t, name){
+      if (now - t < ONLINE_TTL) list.push(name);
+      else onlineMap.delete(name);
+    });
+    return json(res, 200, { online: list });
+  }
+
+  // ===== [升级] 正在输入 =====
+  if (req.method === 'POST' && u === '/api/typing') {
+    return body(req, function(b){
+      const d = readData();
+      const who = getUser(req, d);
+      if (!who) return json(res, 401, { error: '未登录' });
+      const gid = b.group || 'lobby';
+      typingMap.set(who + '|' + gid, Date.now());
+      return json(res, 200, { ok: true });
+    });
+  }
+  if (req.method === 'GET' && u === '/api/typing') {
+    const d = readData();
+    const who = getUser(req, d);
+    if (!who) return json(res, 401, { error: '未登录' });
+    const q = new URL('http://x' + req.url).searchParams;
+    const gid = q.get('group') || 'lobby';
+    const now = Date.now();
+    const list = [];
+    typingMap.forEach(function(t, key){
+      const parts = key.split('|');
+      if (parts[1] !== gid) return;
+      if (parts[0] === who) return;
+      if (now - t <= TYPING_TTL) list.push(parts[0]);
+      else typingMap.delete(key);
+    });
+    return json(res, 200, { typing: list });
+  }
+
   if (req.method === 'GET' && u === '/api/profile') {
     const d = readData();
     const who = getUser(req, d);
@@ -255,6 +369,7 @@ const server = http.createServer(function(req, res){
       postCount: postCount
     });
   }
+
   if (req.method === 'POST' && u === '/api/rename') {
     return body(req, function(b){
       const d = readData();
@@ -276,22 +391,21 @@ const server = http.createServer(function(req, res){
       return json(res, 200, { ok: true, nick: nick });
     });
   }
+
   if (req.method === 'GET' && u === '/api/site-roles') {
     const d = readData();
     const who = getUser(req, d);
     if (!who) return json(res, 401, { error: '未登录' });
     const map = {};
-    Object.keys(d.users).forEach(function(name){
-      map[name] = roleOf(d, name);
-    });
+    Object.keys(d.users).forEach(function(name){ map[name] = roleOf(d, name); });
     return json(res, 200, { roles: map, siteOwner: d.siteOwner, siteAdmins: d.siteAdmins || [] });
   }
+
   if (req.method === 'POST' && u === '/api/set-site-admin') {
     return body(req, function(b){
       const d = readData();
       const who = getUser(req, d);
       if (!who) return json(res, 401, { error: '未登录' });
-      // 仅站长可设置/取消全站管理员（防全站管理员互相提权）
       if (!isSiteOwner(d, who)) return json(res, 200, { ok: false, msg: '只有站长能设置全站管理员' });
       const target = String(b.member || '').trim();
       if (!target) return json(res, 200, { ok: false, msg: '参数不完整' });
@@ -305,11 +419,11 @@ const server = http.createServer(function(req, res){
       return json(res, 200, { ok: true, msg: on ? '已设为全站管理员' : '已取消全站管理员' });
     });
   }
+
   if (req.method === 'GET' && u === '/api/site-users') {
     const d = readData();
     const who = getUser(req, d);
     if (!who) return json(res, 401, { error: '未登录' });
-    // 站长或全站管理员均可查看全站用户列表
     if (!isSiteOwner(d, who) && !isSiteAdmin(d, who))
       return json(res, 403, { error: '仅站长或全站管理员可见' });
     const list = Object.keys(d.users).sort().map(function(name){
@@ -322,7 +436,7 @@ const server = http.createServer(function(req, res){
     });
     return json(res, 200, { list: list });
   }
-  // ========== 封禁用户 ==========
+
   if (req.method === 'POST' && u === '/api/ban-user') {
     return body(req, function(b){
       const d = readData();
@@ -351,7 +465,7 @@ const server = http.createServer(function(req, res){
       return json(res, 200, { ok: true, msg: '已封禁一年' });
     });
   }
-  // ========== 解封用户 ==========
+
   if (req.method === 'POST' && u === '/api/unban-user') {
     return body(req, function(b){
       const d = readData();
@@ -368,7 +482,7 @@ const server = http.createServer(function(req, res){
       return json(res, 200, { ok: false, msg: '该用户未被封禁' });
     });
   }
-  // ========== 封禁列表 ==========
+
   if (req.method === 'GET' && u === '/api/ban-list') {
     const d = readData();
     const who = getUser(req, d);
@@ -390,7 +504,7 @@ const server = http.createServer(function(req, res){
     });
     return json(res, 200, { list: list });
   }
-  // ========== 提交检讨（白名单）==========
+
   if (req.method === 'POST' && u === '/api/appeal') {
     return body(req, function(b){
       const d = readData();
@@ -406,7 +520,7 @@ const server = http.createServer(function(req, res){
       return json(res, 200, { ok: true, msg: '检讨已提交，等待管理员审阅' });
     });
   }
-  // ========== 审阅检讨（通过即解封）==========
+
   if (req.method === 'POST' && u === '/api/review-appeal') {
     return body(req, function(b){
       const d = readData();
@@ -428,7 +542,7 @@ const server = http.createServer(function(req, res){
       }
     });
   }
-  // ========== 查询自己的封禁状态（白名单）==========
+
   if (req.method === 'GET' && u === '/api/ban-status') {
     const d = readData();
     const who = getUser(req, d);
@@ -443,7 +557,7 @@ const server = http.createServer(function(req, res){
       appeal: ban.appeal || { status: 'none' }
     });
   }
-  // ========== 下载 chat 文件夹 ==========
+
   if (req.method === 'GET' && u === '/api/download-chat') {
     const d = readData();
     const who = getUser(req, d);
@@ -457,9 +571,7 @@ const server = http.createServer(function(req, res){
       'Content-Disposition': 'attachment; filename="chat.zip"'
     });
     const archive = archiver('zip', { zlib: { level: 9 } });
-    archive.on('error', function(err){
-      try { res.destroy(err); } catch(e){}
-    });
+    archive.on('error', function(err){ try { res.destroy(err); } catch(e){} });
     archive.pipe(res);
     const EXCLUDE_DIRS = ['node_modules', '.git'];
     const EXCLUDE_FILES = ['chat.json'];
@@ -478,60 +590,179 @@ const server = http.createServer(function(req, res){
         }
       });
     }
-    try {
-      walk(rootDir, '');
-      archive.finalize();
-    } catch (e) {
-      try { archive.abort(); } catch(_e){}
-      try { res.destroy(e); } catch(_e){}
-    }
+    try { walk(rootDir, ''); archive.finalize(); }
+    catch (e) { try { archive.abort(); } catch(_e){} try { res.destroy(e); } catch(_e){} }
     return;
   }
+
+  // ===== [升级] 消息列表：权限校验 + 支持分页 =====
   if (req.method === 'GET' && u === '/api/messages') {
     const d = readData();
     const who = getUser(req, d);
     if (!who) return json(res, 401, { error: '未登录' });
     const q = new URL('http://x' + req.url).searchParams;
     const gid = q.get('group') || 'lobby';
-    const list = d.messages.filter(function(m){ return (m.group || 'lobby') === gid; }).map(function(m){
+    const g = d.groups.filter(function(x){ return x.id === gid; })[0];
+    if (!g) return json(res, 404, { error: '群不存在' });
+    if (!canAccessGroup(d, g, who)) return json(res, 403, { error: '无权访问该会话' });
+    // 参数：before=时间戳（取更早的），limit=条数
+    const before = parseInt(q.get('before') || '0', 10);
+    let limit = parseInt(q.get('limit') || '0', 10);
+    if (limit <= 0) limit = 0; // 0 表示不限制（默认全量，兼容老前端）
+    if (limit > PAGE_MAX) limit = PAGE_MAX;
+
+    let all = d.messages.filter(function(m){ return (m.group || 'lobby') === gid; });
+    if (before > 0) all = all.filter(function(m){ return m.time < before; });
+    let hasMore = false;
+    if (limit > 0 && all.length > limit) { all = all.slice(all.length - limit); hasMore = true; }
+
+    const list = all.map(function(m){
+      // [升级] 已读状态：谁读过（仅私聊和普通消息，不做逐条太细，按最后已读时间推断）
+      const readBy = [];
+      if (d.readMap[gid]) {
+        Object.keys(d.readMap[gid]).forEach(function(u2){
+          if (d.readMap[gid][u2] >= m.time && u2 !== m.user) readBy.push(u2);
+        });
+      }
       return {
         id: m.id, user: m.user, nick: nickOf(d, m.user), role: roleOf(d, m.user),
         text: m.deleted ? '' : m.text,
         group: m.group, time: m.time, deleted: !!m.deleted,
-        quote: m.quote || null, sys: m.sys || null
+        quote: m.quote || null, sys: m.sys || null,
+        readBy: readBy
       };
     });
-    return json(res, 200, { messages: list });
+    return json(res, 200, { messages: list, hasMore: hasMore });
   }
+
   if (req.method === 'POST' && u === '/api/messages') {
     return body(req, function(b){
       const d = readData();
       const who = getUser(req, d);
       if (!who) return json(res, 401, { error: '未登录' });
       const gid = b.group || 'lobby';
-      if (!d.groups.some(function(g){ return g.id === gid; }))
-        return json(res, 404, { error: '群不存在' });
+      const g = d.groups.filter(function(x){ return x.id === gid; })[0];
+      if (!g) return json(res, 404, { error: '群不存在' });
+      if (!canAccessGroup(d, g, who)) return json(res, 403, { error: '无权在此会话发言' });
       let quote = null;
       if (b.quote && (b.quote.user || b.quote.text)) {
         quote = {
           user: String(b.quote.user || '').slice(0, 32),
           nick: String(b.quote.nick || b.quote.user || '').slice(0, 32),
-          text: String(b.quote.text || '').slice(0, 200)
+          text: sanitizeText(b.quote.text, 200)
         };
       }
+      const rawText = String(b.text || '');
+      const isImgMsg = /^!\[.*?\]\(data:image\//.test(rawText);
+      const text = isImgMsg ? rawText.slice(0, 5 * 1024 * 1024) : sanitizeText(rawText, 5000);
       d.messages.push({
-        id: crypto.randomBytes(8).toString('hex'),
-        user: who, text: b.text || '', group: gid,
+        id: newId(), user: who, text: text, group: gid,
         time: Date.now(), deleted: false, quote: quote
       });
-      if (d.messages.length > 2000) d.messages = d.messages.slice(-2000);
+      if (d.messages.length > 5000) d.messages = d.messages.slice(-5000);
+      // [升级] 私信未读累加
+      bumpDmUnread(d, g, who);
+      // [升级] 发送后清自己的正在输入
+      typingMap.delete(who + '|' + gid);
+      // 引用通知
       if (quote && quote.user && quote.user !== who && d.users[quote.user]) {
-        addNotice(d, quote.user, who, 'msg-quote', '在讨论区引用了你的消息：' + (b.text || ''));
+        addNotice(d, quote.user, who, 'msg-quote', '在讨论区引用了你的消息：' + text);
+      }
+      // @ 提醒
+      var mentionMatches = String(text).matchAll(/@([A-Za-z0-9_\u4e00-\u9fa5]+)/g);
+      var mentioned = [];
+      for (var mm of mentionMatches) {
+        var mname = mm[1];
+        if (mname !== who && d.users[mname] && mentioned.indexOf(mname) < 0) mentioned.push(mname);
+      }
+      mentioned.forEach(function(mname){
+        addNotice(d, mname, who, 'mention', '在聊天里 @ 了你：' + String(text).slice(0, 60));
+      });
+      // [升级] 私信通知（私聊对方不在群里被 @ 也能收到）
+      if (isDmGroup(gid)) {
+        (g.members || []).forEach(function(peer){
+          if (peer !== who) addNotice(d, peer, who, 'dm', '给你发来一条私信：' + String(text).slice(0, 60));
+        });
       }
       writeData(d);
       json(res, 200, { ok: true });
     });
   }
+
+  // ===== [升级] 已读上报 =====
+  if (req.method === 'POST' && u === '/api/read') {
+    return body(req, function(b){
+      const d = readData();
+      const who = getUser(req, d);
+      if (!who) return json(res, 401, { error: '未登录' });
+      const gid = b.group || 'lobby';
+      if (!d.readMap[gid]) d.readMap[gid] = {};
+      d.readMap[gid][who] = Date.now();
+      // 清私信未读
+      if (d.dmUnread[who] && d.dmUnread[who][gid]) d.dmUnread[who][gid] = 0;
+      writeData(d);
+      return json(res, 200, { ok: true });
+    });
+  }
+
+  // ===== [升级] 各会话未读数汇总（私信） =====
+  if (req.method === 'GET' && u === '/api/unread') {
+    const d = readData();
+    const who = getUser(req, d);
+    if (!who) return json(res, 401, { error: '未登录' });
+    const mine = (d.dmUnread && d.dmUnread[who]) || {};
+    // 通知未读
+    const noticeUnread = d.notices.filter(function(n){ return n.to === who && !n.read; }).length;
+    return json(res, 200, { dm: mine, notice: noticeUnread });
+  }
+
+  // ===== [升级] 全局搜索：用户 / 消息 / 群 =====
+  if (req.method === 'GET' && u === '/api/search') {
+    const d = readData();
+    const who = getUser(req, d);
+    if (!who) return json(res, 401, { error: '未登录' });
+    const q = new URL('http://x' + req.url).searchParams;
+    const kw = String(q.get('q') || '').trim();
+    const type = q.get('type') || 'all';
+    if (!kw) return json(res, 200, { users: [], messages: [], groups: [] });
+    const lower = kw.toLowerCase();
+    const users = [];
+    if (type === 'all' || type === 'user') {
+      Object.keys(d.users).forEach(function(name){
+        const nick = nickOf(d, name);
+        if (name.toLowerCase().indexOf(lower) >= 0 || String(nick).toLowerCase().indexOf(lower) >= 0) {
+          users.push({ user: name, nick: nick, role: roleOf(d, name) });
+        }
+      });
+    }
+    const groups = [];
+    if (type === 'all' || type === 'group') {
+      d.groups.forEach(function(g){
+        if (isDmGroup(g.id)) return;
+        if (g.name.toLowerCase().indexOf(lower) >= 0) {
+          groups.push({ id: g.id, name: g.name, count: g.members.length });
+        }
+      });
+    }
+    const messages = [];
+    if (type === 'all' || type === 'msg') {
+      const myGroups = d.groups.filter(function(g){ return canAccessGroup(d, g, who); })
+        .map(function(g){ return g.id; });
+      d.messages.forEach(function(m){
+        if (m.deleted || m.sys) return;
+        if (myGroups.indexOf(m.group || 'lobby') < 0) return;
+        if ((m.text || '').toLowerCase().indexOf(lower) < 0) return;
+        messages.push({
+          id: m.id, group: m.group, groupName: (d.groups.filter(function(g){ return g.id === m.group; })[0] || {}).name || m.group,
+          user: m.user, nick: nickOf(d, m.user), text: m.text, time: m.time
+        });
+      });
+      messages.sort(function(a, b){ return b.time - a.time; });
+      if (messages.length > 50) messages.length = 50;
+    }
+    return json(res, 200, { users: users.slice(0, 30), messages: messages, groups: groups.slice(0, 30) });
+  }
+
   if (req.method === 'POST' && u === '/api/recall') {
     return body(req, function(b){
       const d = readData();
@@ -553,6 +784,7 @@ const server = http.createServer(function(req, res){
       return json(res, 200, { ok: true });
     });
   }
+
   if (req.method === 'GET' && u === '/api/groups') {
     const d = readData();
     return json(res, 200, { groups: d.groups
@@ -561,6 +793,7 @@ const server = http.createServer(function(req, res){
         return { id: g.id, name: g.name, owner: g.owner, count: g.members.length };
       }) });
   }
+
   if (req.method === 'POST' && u === '/api/groups') {
     return body(req, function(b){
       const d = readData();
@@ -574,6 +807,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true, id: id });
     });
   }
+
   if (req.method === 'POST' && u === '/api/join') {
     return body(req, function(b){
       const d = readData();
@@ -581,6 +815,7 @@ const server = http.createServer(function(req, res){
       if (!who) return json(res, 401, { error: '未登录' });
       const g = d.groups.filter(function(x){ return x.id === b.group; })[0];
       if (!g) return json(res, 404, { error: '群不存在' });
+      if (isDmGroup(g.id)) return json(res, 200, { ok: false, msg: '私聊不能主动加入' });
       if (g.members.indexOf(who) < 0) {
         g.members.push(who);
         addSysMsg(d, b.group, nickOf(d, who) + ' 加入了群聊');
@@ -589,6 +824,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true });
     });
   }
+
   if (req.method === 'POST' && u === '/api/dm') {
     return body(req, function(b){
       const d = readData();
@@ -613,18 +849,55 @@ const server = http.createServer(function(req, res){
       return json(res, 200, { ok: true, id: gid });
     });
   }
+
+  // ===== [升级] 私信列表：带未读数、最后一条、按时间排序 =====
   if (req.method === 'GET' && u === '/api/dm-list') {
     const d = readData();
     const who = getUser(req, d);
     if (!who) return json(res, 401, { error: '未登录' });
+    const mine = (d.dmUnread && d.dmUnread[who]) || {};
     const list = d.groups
       .filter(function(g){ return g.id.indexOf('dm_') === 0 && g.members.indexOf(who) >= 0; })
       .map(function(g){
         const peer = g.members.filter(function(m){ return m !== who; })[0] || '';
-        return { id: g.id, peer: peer, peerNick: nickOf(d, peer), peerRole: roleOf(d, peer) };
-      });
+        let last = null;
+        for (let i = d.messages.length - 1; i >= 0; i--) {
+          if ((d.messages[i].group || 'lobby') === g.id) { last = d.messages[i]; break; }
+        }
+        return {
+          id: g.id, peer: peer, peerNick: nickOf(d, peer), peerRole: roleOf(d, peer),
+          unread: mine[g.id] || 0,
+          lastTime: last ? last.time : 0,
+          lastText: last ? (last.deleted ? '[已撤回]' : (last.sys || last.text)) : ''
+        };
+      })
+      .sort(function(a, b){ return b.lastTime - a.lastTime; });
     return json(res, 200, { dms: list });
   }
+
+  // ===== [升级] 群列表带最后消息用于排序（前端可选用） =====
+  if (req.method === 'GET' && u === '/api/group-list') {
+    const d = readData();
+    const who = getUser(req, d);
+    if (!who) return json(res, 401, { error: '未登录' });
+    const list = d.groups
+      .filter(function(g){ return !isDmGroup(g.id); })
+      .filter(function(g){ return g.members.indexOf(who) >= 0 || g.id === 'lobby'; })
+      .map(function(g){
+        let last = null;
+        for (let i = d.messages.length - 1; i >= 0; i--) {
+          if ((d.messages[i].group || 'lobby') === g.id) { last = d.messages[i]; break; }
+        }
+        return {
+          id: g.id, name: g.name, owner: g.owner, count: g.members.length,
+          lastTime: last ? last.time : 0,
+          lastText: last ? (last.deleted ? '[已撤回]' : (last.sys || last.text)) : ''
+        };
+      })
+      .sort(function(a, b){ return b.lastTime - a.lastTime; });
+    return json(res, 200, { groups: list });
+  }
+
   if (req.method === 'GET' && u === '/api/members') {
     const q = new URL('http://x' + req.url).searchParams;
     const d = readData();
@@ -636,6 +909,7 @@ const server = http.createServer(function(req, res){
       myRole: roleOf(d, getUser(req, d))
     });
   }
+
   if (req.method === 'POST' && u === '/api/quit-group') {
     return body(req, function(b){
       const d = readData();
@@ -654,6 +928,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true, msg: '已退出群聊' });
     });
   }
+
   if (req.method === 'POST' && u === '/api/dissolve-group') {
     return body(req, function(b){
       const d = readData();
@@ -672,6 +947,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true, msg: '群已解散' });
     });
   }
+
   if (req.method === 'POST' && u === '/api/kick-member') {
     return body(req, function(b){
       const d = readData();
@@ -693,6 +969,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true, msg: '已移除成员' });
     });
   }
+
   if (req.method === 'POST' && u === '/api/invite-member') {
     return body(req, function(b){
       const d = readData();
@@ -714,6 +991,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true, msg: '已拉入群' });
     });
   }
+
   if (req.method === 'GET' && u === '/api/announcement') {
     const d = readData();
     const who = getUser(req, d);
@@ -725,6 +1003,7 @@ const server = http.createServer(function(req, res){
     const a = d.announcements[gid] || null;
     return json(res, 200, { announcement: a });
   }
+
   if (req.method === 'POST' && u === '/api/announcement') {
     return body(req, function(b){
       const d = readData();
@@ -737,15 +1016,13 @@ const server = http.createServer(function(req, res){
       if (!canManageGroup(d, g, who)) return json(res, 200, { ok: false, msg: '只有群主、群管理员或全站管理员能编辑公告' });
       const text = String(b.text || '').trim();
       if (text.length > 1000) return json(res, 200, { ok: false, msg: '公告最长1000字' });
-      if (!text) {
-        delete d.announcements[gid];
-      } else {
-        d.announcements[gid] = { text: text, user: who, nick: nickOf(d, who), time: Date.now() };
-      }
+      if (!text) { delete d.announcements[gid]; }
+      else { d.announcements[gid] = { text: text, user: who, nick: nickOf(d, who), time: Date.now() }; }
       writeData(d);
       return json(res, 200, { ok: true });
     });
   }
+
   if (req.method === 'POST' && u === '/api/set-admin') {
     return body(req, function(b){
       const d = readData();
@@ -769,6 +1046,7 @@ const server = http.createServer(function(req, res){
       return json(res, 200, { ok: true, msg: on ? '已设为管理员' : '已取消管理员' });
     });
   }
+
   if (req.method === 'GET' && u === '/api/bens') {
     const d = readData();
     const who = getUser(req, d);
@@ -785,6 +1063,7 @@ const server = http.createServer(function(req, res){
     });
     return json(res, 200, { bens: list });
   }
+
   if (req.method === 'POST' && u === '/api/bens') {
     return body(req, function(b){
       const d = readData();
@@ -798,12 +1077,11 @@ const server = http.createServer(function(req, res){
         quote = {
           user: String(b.quote.user || '').slice(0, 32),
           nick: String(b.quote.nick || b.quote.user || '').slice(0, 32),
-          text: String(b.quote.text || '').slice(0, 200)
+          text: sanitizeText(b.quote.text, 200)
         };
       }
       d.bens.push({
-        id: crypto.randomBytes(8).toString('hex'),
-        user: who, text: text, time: Date.now(), quote: quote, comments: []
+        id: newId(), user: who, text: sanitizeText(text, 500), time: Date.now(), quote: quote, comments: []
       });
       if (d.bens.length > 500) d.bens = d.bens.slice(-500);
       if (quote && quote.user && quote.user !== who && d.users[quote.user]) {
@@ -813,6 +1091,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true });
     });
   }
+
   if (req.method === 'POST' && u === '/api/ben-delete') {
     return body(req, function(b){
       const d = readData();
@@ -828,6 +1107,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true, msg: '已删除' });
     });
   }
+
   if (req.method === 'POST' && u === '/api/ben-comment') {
     return body(req, function(b){
       const d = readData();
@@ -840,10 +1120,7 @@ const server = http.createServer(function(req, res){
       const ben = d.bens.filter(function(x){ return x.id === b.id; })[0];
       if (!ben) return json(res, 200, { ok: false, msg: '犇犇不存在' });
       if (!ben.comments) ben.comments = [];
-      ben.comments.push({
-        id: crypto.randomBytes(8).toString('hex'),
-        user: who, text: text, time: Date.now()
-      });
+      ben.comments.push({ id: newId(), user: who, text: sanitizeText(text, 200), time: Date.now() });
       if (ben.user && ben.user !== who && d.users[ben.user]) {
         addNotice(d, ben.user, who, 'ben-comment', '评论了你的犇犇：' + text);
       }
@@ -851,6 +1128,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true });
     });
   }
+
   if (req.method === 'GET' && u === '/api/posts') {
     const d = readData();
     const who = getUser(req, d);
@@ -864,6 +1142,7 @@ const server = http.createServer(function(req, res){
     });
     return json(res, 200, { posts: list });
   }
+
   if (req.method === 'GET' && u === '/api/post') {
     const q = new URL('http://x' + req.url).searchParams;
     const d = readData();
@@ -878,6 +1157,7 @@ const server = http.createServer(function(req, res){
       })
     } });
   }
+
   if (req.method === 'POST' && u === '/api/post') {
     return body(req, function(b){
       const d = readData();
@@ -890,14 +1170,15 @@ const server = http.createServer(function(req, res){
       if (!text) return json(res, 200, { ok: false, msg: '正文不能为空' });
       if (text.length > 5000) return json(res, 200, { ok: false, msg: '正文最长5000字' });
       d.posts.push({
-        id: crypto.randomBytes(8).toString('hex'),
-        title: title, text: text, user: who, time: Date.now(), replies: []
+        id: newId(), title: sanitizeText(title, 60), text: sanitizeText(text, 5000),
+        user: who, time: Date.now(), replies: []
       });
       if (d.posts.length > 300) d.posts = d.posts.slice(-300);
       writeData(d);
       json(res, 200, { ok: true });
     });
   }
+
   if (req.method === 'POST' && u === '/api/post-reply') {
     return body(req, function(b){
       const d = readData();
@@ -910,10 +1191,7 @@ const server = http.createServer(function(req, res){
       if (text.length > 1000) return json(res, 200, { ok: false, msg: '回复最长1000字' });
       let to = b.to ? String(b.to) : null;
       if (!p.replies) p.replies = [];
-      p.replies.push({
-        id: crypto.randomBytes(8).toString('hex'),
-        user: who, text: text, time: Date.now(), to: to
-      });
+      p.replies.push({ id: newId(), user: who, text: sanitizeText(text, 1000), time: Date.now(), to: to });
       if (to) {
         if (d.users[to]) addNotice(d, to, who, 'post-reply', '回复了你在《' + p.title + '》的回复：' + text);
       } else {
@@ -923,6 +1201,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true });
     });
   }
+
   if (req.method === 'POST' && u === '/api/post-delete') {
     return body(req, function(b){
       const d = readData();
@@ -937,16 +1216,34 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true, msg: '已删除' });
     });
   }
+
+  // ===== [升级] 通知：支持 type 过滤 + 分页 + 附带类型统计 =====
   if (req.method === 'GET' && u === '/api/notices') {
     const d = readData();
     const who = getUser(req, d);
     if (!who) return json(res, 401, { error: '未登录' });
-    const list = d.notices.filter(function(n){ return n.to === who; }).slice().reverse().map(function(n){
-      return { id: n.id, to: n.to, from: n.from, fromNick: nickOf(d, n.from), type: n.type, text: n.text, time: n.time, read: n.read };
+    const q = new URL('http://x' + req.url).searchParams;
+    const typeFilter = q.get('type') || 'all';
+    let list = d.notices.filter(function(n){ return n.to === who; });
+    const total = list.length;
+    const allUnread = list.filter(function(n){ return !n.read; }).length;
+    // 按类型统计未读
+    const unreadByType = {};
+    list.forEach(function(n){
+      if (n.read) return;
+      const k = normalizeNoticeType(n.type);
+      unreadByType[k] = (unreadByType[k] || 0) + 1;
     });
-    const unread = list.filter(function(n){ return !n.read; }).length;
-    return json(res, 200, { notices: list, unread: unread });
+    if (typeFilter !== 'all') {
+      list = list.filter(function(n){ return normalizeNoticeType(n.type) === typeFilter; });
+    }
+    list = list.slice().reverse().map(function(n){
+      return { id: n.id, to: n.to, from: n.from, fromNick: nickOf(d, n.from),
+               type: n.type, kind: normalizeNoticeType(n.type), text: n.text, time: n.time, read: n.read };
+    });
+    return json(res, 200, { notices: list, unread: allUnread, total: total, unreadByType: unreadByType });
   }
+
   if (req.method === 'POST' && u === '/api/notices-read') {
     return body(req, function(b){
       const d = readData();
@@ -959,6 +1256,7 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true });
     });
   }
+
   if (req.method === 'POST' && u === '/api/notices-clear') {
     return body(req, function(b){
       const d = readData();
@@ -969,6 +1267,8 @@ const server = http.createServer(function(req, res){
       json(res, 200, { ok: true });
     });
   }
+
+  // ===== [升级] 静态文件服务（追加了深色/移动端支持的 mime 不变，逻辑不变） =====
   let f = (u === '/' ? '/login.html' : u);
   const fp = path.join(PUBLIC_DIR, f);
   const resolvedBase = path.resolve(PUBLIC_DIR);
@@ -989,4 +1289,14 @@ const server = http.createServer(function(req, res){
   res.writeHead(404, {'Content-Type':'text/html; charset=utf-8'});
   res.end('<h1>404 Not Found</h1>');
 });
+
+// ===== [升级] 通知类型归一化 =====
+function normalizeNoticeType(t) {
+  if (t === 'msg-quote' || t === 'ben-quote' || t === 'post-reply') return 'quote';
+  if (t === 'mention') return 'mention';
+  if (t === 'ben-comment') return 'comment';
+  if (t === 'dm') return 'dm';
+  return 'other';
+}
+
 server.listen(PORT, function(){ console.log('服务器已启动: http://localhost:' + PORT); });
